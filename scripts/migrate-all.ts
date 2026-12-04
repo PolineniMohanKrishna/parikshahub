@@ -1,0 +1,51 @@
+import { execSync } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import { Pool } from 'pg';
+import dotenv from 'dotenv';
+dotenv.config();
+
+const prismaRoot = path.resolve(process.cwd(), 'prisma');
+const services = fs
+  .readdirSync(prismaRoot, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && fs.existsSync(path.join(prismaRoot, d.name, 'schema.prisma')))
+  .map((d) => d.name);
+
+const baseUrl = process.env.DATABASE_URL || 'postgresql://postgres@localhost:5432/parikshahub';
+
+function withSchema(url: string, schema: string): string {
+  const u = new URL(url);
+  u.searchParams.set('schema', schema);
+  return u.toString();
+}
+
+async function main() {
+  const pool = new Pool({ connectionString: baseUrl });
+  try {
+    for (const svc of services) {
+      await pool.query(`CREATE SCHEMA IF NOT EXISTS "${svc}";`);
+    }
+  } finally {
+    await pool.end();
+  }
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    APPLICATIONS_DATABASE_URL: process.env.APPLICATIONS_DATABASE_URL || withSchema(baseUrl, 'applications'),
+  };
+
+  const mode = process.argv.includes('--dev') ? 'dev' : 'deploy';
+  for (const svc of services) {
+    console.log(`Running Prisma migrate (${mode}) for ${svc}...`);
+    const cmd = mode === 'dev'
+      ? `npx prisma migrate dev --name init_${svc} --schema prisma/${svc}/schema.prisma`
+      : `npx prisma migrate deploy --schema prisma/${svc}/schema.prisma`;
+    execSync(cmd, { stdio: 'inherit', env });
+  }
+  console.log('Migrations complete for:', services.join(', '));
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.local-storage
+apps/web/node_modules
+apps/web/dist
+generated
+*.log
+*.tsbuildinfo
+.vscode

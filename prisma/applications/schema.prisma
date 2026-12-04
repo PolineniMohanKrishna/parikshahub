@@ -1,0 +1,32 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../generated/applications-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("APPLICATIONS_DATABASE_URL")
+}
+
+enum UserRole {
+  CANDIDATE
+  ADMIN
+  SUBJECT_EXPERT
+  REVIEWER
+  DEPARTMENT
+  HUB
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  phone        String
+  dob          String
+  role         UserRole @default(CANDIDATE)
+  departmentId String?
+  hubId        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
