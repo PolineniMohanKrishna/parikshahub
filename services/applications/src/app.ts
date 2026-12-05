@@ -3,6 +3,8 @@ import cors from 'cors';
 import { traceMiddleware, logInfo, logError, getConfig } from '@parikshahub/shared';
 import { getApplicationsDb } from './db';
 import { createAuthRouter } from './routes/auth.routes';
+import { createExamRouter } from './routes/exam.routes';
+import { createApplicationRouter } from './routes/application.routes';
 import { HttpError } from './services/auth.service';
 
 const SERVICE_NAME = 'applications-service';
@@ -25,6 +27,8 @@ export function createApplicationsApp() {
   });
 
   app.use('/auth', createAuthRouter());
+  app.use('/exams', createExamRouter());
+  app.use('/applications', createApplicationRouter());
 
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {

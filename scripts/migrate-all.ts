@@ -35,10 +35,13 @@ async function main() {
   };
 
   const mode = process.argv.includes('--dev') ? 'dev' : 'deploy';
+  const nameIdx = process.argv.indexOf('--name');
+  const customName = nameIdx >= 0 ? process.argv[nameIdx + 1] : undefined;
   for (const svc of services) {
     console.log(`Running Prisma migrate (${mode}) for ${svc}...`);
+    const migName = customName || `update_${svc}`;
     const cmd = mode === 'dev'
-      ? `npx prisma migrate dev --name init_${svc} --schema services/${svc}/prisma/schema.prisma`
+      ? `npx prisma migrate dev --name ${migName} --schema services/${svc}/prisma/schema.prisma`
       : `npx prisma migrate deploy --schema services/${svc}/prisma/schema.prisma`;
     execSync(cmd, { stdio: 'inherit', env });
   }

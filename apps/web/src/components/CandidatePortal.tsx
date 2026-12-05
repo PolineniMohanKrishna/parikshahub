@@ -1,0 +1,464 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { apiRequest, AuthUser } from '../api';
+import { District, Exam } from './AdminPortal';
+
+interface Application {
+  id: string;
+  examId: string;
+  districtPref1: string;
+  districtPref2: string;
+  districtPref3: string;
+  needsGroundFloor: boolean;
+  needsScribe: boolean;
+  feeWaiver: boolean;
+  photoVersion: number;
+  status: string;
+  appliedAt: string;
+  exam?: Exam;
+}
+
+type CandidateTab = 'notifications' | 'apply' | 'applications';
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      resolve(res.includes(',') ? res.split(',')[1] : res);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function ApplicationPhoto({ appId, token, version }: { appId: string; token: string; version: number }) {
+  const [src, setSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    fetch(`/api/applications/${appId}/photo?v=${version}`, {
+      headers: { authorization: `Bearer ${token}` },
+    })
+      .then(async (r) => {
+        if (!r.ok) return null;
+        return r.blob();
+      })
+      .then((blob) => {
+        if (!active || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [appId, token, version]);
+
+  if (!src) {
+    return <div className="photo-thumb" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.7rem', color: '#64748b' }}>No preview</div>;
+  }
+  return <img className="photo-thumb" src={src} alt="Candidate photograph" />;
+}
+
+export function CandidatePortal({ user, token }: { user: AuthUser; token: string }) {
+  const [tab, setTab] = useState<CandidateTab>('notifications');
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [districts, setDistricts] = useState<District[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Application form state
+  const [selectedExamId, setSelectedExamId] = useState('');
+  const [pref1, setPref1] = useState('D01');
+  const [pref2, setPref2] = useState('D02');
+  const [pref3, setPref3] = useState('D03');
+  const [needsGroundFloor, setNeedsGroundFloor] = useState(false);
+  const [needsScribe, setNeedsScribe] = useState(false);
+  const [feeWaiver, setFeeWaiver] = useState(false);
+  const [photoBase64, setPhotoBase64] = useState<string | undefined>(undefined);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const applyFileRef = useRef<HTMLInputElement | null>(null);
+
+  const districtMap = new Map(districts.map((d) => [d.code, `${d.name} (${d.code})`]));
+
+  async function refresh() {
+    const [examRes, distRes, appRes] = await Promise.all([
+      apiRequest<{ exams: Exam[] }>('/exams', { token }),
+      apiRequest<{ districts: District[] }>('/exams/districts', { token }),
+      apiRequest<{ applications: Application[] }>('/applications/mine', { token }),
+    ]);
+    if (examRes.data?.exams) {
+      setExams(examRes.data.exams);
+      setSelectedExamId((prev) => prev || examRes.data!.exams[0]?.id || '');
+    }
+    if (distRes.data?.districts) setDistricts(distRes.data.districts);
+    if (appRes.data?.applications) setApplications(appRes.data.applications);
+  }
+
+  useEffect(() => {
+    void refresh();
+  }, [token]);
+
+  function resetApplyForm() {
+    setPref1('D01');
+    setPref2('D02');
+    setPref3('D03');
+    setNeedsGroundFloor(false);
+    setNeedsScribe(false);
+    setFeeWaiver(false);
+    setPhotoBase64(undefined);
+    if (photoPreviewUrl) {
+      URL.revokeObjectURL(photoPreviewUrl);
+      setPhotoPreviewUrl(null);
+    }
+    if (applyFileRef.current) {
+      applyFileRef.current.value = '';
+    }
+  }
+
+  async function handleApply(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setMessage(null);
+    if (new Set([pref1, pref2, pref3]).size !== 3) {
+      setError('Please select 3 distinct district preferences.');
+      return;
+    }
+    setSubmitting(true);
+    const res = await apiRequest<{ application: Application }>('/applications', {
+      method: 'POST',
+      token,
+      body: {
+        examId: selectedExamId,
+        districtPref1: pref1,
+        districtPref2: pref2,
+        districtPref3: pref3,
+        needsGroundFloor,
+        needsScribe,
+        feeWaiver,
+        photoBase64,
+      },
+    });
+    setSubmitting(false);
+    if (res.error || !res.data) {
+      setError(res.error || 'Failed to submit application');
+      return;
+    }
+    resetApplyForm();
+    setMessage(`Application submitted (${res.data.application.status}).`);
+    await refresh();
+    setTab('applications');
+  }
+
+  async function handlePhotoUpdate(appId: string, file: File, inputEl: HTMLInputElement) {
+    setError(null);
+    setMessage(null);
+    const b64 = await fileToBase64(file);
+    const res = await apiRequest<{ application: Application }>(`/applications/${appId}/photo`, {
+      method: 'PATCH',
+      token,
+      body: { photoBase64: b64 },
+    });
+    inputEl.value = '';
+    if (res.error || !res.data) {
+      setError(res.error || 'Failed to update photo');
+      return;
+    }
+    setMessage(`Photograph updated to version v${res.data.application.photoVersion}.`);
+    await refresh();
+  }
+
+  const appliedExamIds = new Set(applications.map((a) => a.examId));
+
+  return (
+    <div>
+      <div className="tabs" style={{ maxWidth: '580px' }}>
+        <button
+          type="button"
+          className={`tab ${tab === 'notifications' ? 'active' : ''}`}
+          onClick={() => {
+            setTab('notifications');
+            setError(null);
+          }}
+        >
+          Active Examinations ({exams.length})
+        </button>
+        <button
+          type="button"
+          className={`tab ${tab === 'apply' ? 'active' : ''}`}
+          onClick={() => {
+            setTab('apply');
+            setError(null);
+          }}
+        >
+          Apply Online
+        </button>
+        <button
+          type="button"
+          className={`tab ${tab === 'applications' ? 'active' : ''}`}
+          onClick={() => {
+            setTab('applications');
+            setError(null);
+          }}
+        >
+          My Applications ({applications.length})
+        </button>
+      </div>
+
+      {error && <div className="error">{error}</div>}
+      {message && <div className="success">{message}</div>}
+
+      {tab === 'notifications' && (
+        <div className="card">
+          <h2 className="card-title">Active Recruitment Notifications</h2>
+          {exams.length === 0 ? (
+            <p className="subtitle">No active examinations at this time. Please check back later.</p>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Examination</th>
+                  <th>Fee</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {exams.map((ex) => {
+                  const alreadyApplied = appliedExamIds.has(ex.id);
+                  return (
+                    <tr key={ex.id}>
+                      <td><strong>{ex.title}</strong></td>
+                      <td>₹{ex.feeAmount} (Full waiver for eligible applicants)</td>
+                      <td><span className="badge badge-ok">{ex.status}</span></td>
+                      <td>
+                        {alreadyApplied ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => setTab('applications')}
+                          >
+                            View Application
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => {
+                              setSelectedExamId(ex.id);
+                              setTab('apply');
+                            }}
+                          >
+                            Apply Now
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {tab === 'apply' && (
+        <div className="card">
+          <h2 className="card-title">Online Examination Application Form</h2>
+          {exams.length === 0 ? (
+            <p className="subtitle">No open examinations available to apply for.</p>
+          ) : (
+            <form onSubmit={handleApply}>
+              <div className="meta-row" style={{ marginBottom: '16px' }}>
+                <div className="meta-item">
+                  <div className="meta-label">Applicant Name</div>
+                  <div className="meta-value">{user.fullName}</div>
+                </div>
+                <div className="meta-item">
+                  <div className="meta-label">Date of Birth</div>
+                  <div className="meta-value">{user.dob || '—'}</div>
+                </div>
+                <div className="meta-item">
+                  <div className="meta-label">Registered Email</div>
+                  <div className="meta-value">{user.email}</div>
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="apply-exam">Select Examination</label>
+                <select
+                  id="apply-exam"
+                  value={selectedExamId}
+                  onChange={(e) => setSelectedExamId(e.target.value)}
+                >
+                  {exams.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.title} — Fee ₹{ex.feeAmount}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="meta-row" style={{ marginBottom: '12px' }}>
+                <div className="field">
+                  <label htmlFor="pref-1">District Preference 1</label>
+                  <select id="pref-1" value={pref1} onChange={(e) => setPref1(e.target.value)}>
+                    {districts.map((d) => (
+                      <option key={d.code} value={d.code}>{d.name} ({d.code})</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="pref-2">District Preference 2</label>
+                  <select id="pref-2" value={pref2} onChange={(e) => setPref2(e.target.value)}>
+                    {districts.map((d) => (
+                      <option key={d.code} value={d.code}>{d.name} ({d.code})</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="pref-3">District Preference 3</label>
+                  <select id="pref-3" value={pref3} onChange={(e) => setPref3(e.target.value)}>
+                    {districts.map((d) => (
+                      <option key={d.code} value={d.code}>{d.name} ({d.code})</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', marginBottom: '14px' }}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={needsGroundFloor}
+                    onChange={(e) => setNeedsGroundFloor(e.target.checked)}
+                  />{' '}
+                  Disability Accommodation: Ground-Floor Seat
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={needsScribe}
+                    onChange={(e) => setNeedsScribe(e.target.checked)}
+                  />{' '}
+                  Scribe Required
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={feeWaiver}
+                    onChange={(e) => setFeeWaiver(e.target.checked)}
+                  />{' '}
+                  Claim Full Fee Waiver (Eligible Category)
+                </label>
+              </div>
+
+              <div className="field">
+                <label htmlFor="apply-photo">Passport Photograph (PNG / JPEG)</label>
+                <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input
+                    ref={applyFileRef}
+                    id="apply-photo"
+                    type="file"
+                    accept="image/*"
+                    style={{ maxWidth: '320px' }}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+                        setPhotoPreviewUrl(URL.createObjectURL(file));
+                        setPhotoBase64(await fileToBase64(file));
+                      }
+                    }}
+                  />
+                  {photoPreviewUrl && <img className="photo-thumb" src={photoPreviewUrl} alt="Selected preview" />}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button className="btn" type="submit" disabled={submitting}>
+                  {submitting ? 'Submitting...' : 'Submit Application'}
+                </button>
+                <button className="btn btn-secondary" type="button" onClick={resetApplyForm}>
+                  Reset Form
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
+      {tab === 'applications' && (
+        <div className="card">
+          <h2 className="card-title">Submitted Applications</h2>
+          {applications.length === 0 ? (
+            <p className="subtitle">
+              You have not submitted any applications yet.{' '}
+              <button type="button" className="btn btn-secondary" onClick={() => setTab('apply')}>
+                Apply Online
+              </button>
+            </p>
+          ) : (
+            applications.map((a) => (
+              <div
+                key={a.id}
+                style={{
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  padding: '14px',
+                  marginBottom: '12px',
+                  display: 'flex',
+                  gap: '16px',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ flex: 1, minWidth: '240px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <strong>{a.exam?.title || a.examId}</strong>
+                    <span className={`badge ${a.status === 'SUBMITTED' ? 'badge-ok' : 'badge-warn'}`}>
+                      {a.status}
+                    </span>
+                  </div>
+                  <div className="subtitle" style={{ marginTop: '6px' }}>
+                    Application ID: <code>{a.id}</code>
+                  </div>
+                  <div className="subtitle" style={{ marginTop: '4px' }}>
+                    <strong>Preferences:</strong>{' '}
+                    1) {districtMap.get(a.districtPref1) || a.districtPref1},{' '}
+                    2) {districtMap.get(a.districtPref2) || a.districtPref2},{' '}
+                    3) {districtMap.get(a.districtPref3) || a.districtPref3}
+                  </div>
+                  <div className="subtitle" style={{ marginTop: '4px' }}>
+                    <strong>Accommodations:</strong>{' '}
+                    {a.needsGroundFloor ? 'Ground Floor' : 'Standard'} ·{' '}
+                    {a.needsScribe ? 'Scribe Requested' : 'No Scribe'} ·{' '}
+                    {a.feeWaiver ? 'Fee Waived' : `Fee ₹${a.exam?.feeAmount ?? 500}`}
+                  </div>
+                  <div style={{ marginTop: '10px' }}>
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600 }}>
+                      Replace Photograph (current v{a.photoVersion}):{' '}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void handlePhotoUpdate(a.id, file, e.target);
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <ApplicationPhoto appId={a.id} token={token} version={a.photoVersion} />
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
