@@ -1,0 +1,31 @@
+import { spawn } from 'child_process';
+
+const services = [
+  { name: 'applications', cmd: 'npm', args: ['--workspace=@parikshahub/applications-service', 'run', 'dev'] },
+  { name: 'simulators', cmd: 'npm', args: ['--workspace=@parikshahub/simulators-service', 'run', 'dev'] },
+  { name: 'gateway', cmd: 'npm', args: ['--workspace=@parikshahub/gateway', 'run', 'dev'] },
+  { name: 'web', cmd: 'npm', args: ['--prefix', 'apps/web', 'run', 'dev'] },
+];
+
+const children = services.map((s) => {
+  const child = spawn(s.cmd, s.args, {
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  });
+  child.on('exit', (code) => {
+    if (code && code !== 0) {
+      console.error(`[${s.name}] exited with code ${code}`);
+    }
+  });
+  return child;
+});
+
+function shutdown() {
+  for (const c of children) {
+    c.kill('SIGINT');
+  }
+  process.exit(0);
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

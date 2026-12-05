@@ -10,13 +10,17 @@
   "scripts": {
     "build": "tsc --noEmit",
     "build:web": "npm --prefix apps/web run build",
+    "dev": "tsx scripts/run-dev.ts",
     "dev:applications": "npm --workspace=@parikshahub/applications-service run dev",
+    "dev:simulators": "npm --workspace=@parikshahub/simulators-service run dev",
+    "dev:gateway": "npm --workspace=@parikshahub/gateway run dev",
     "dev:web": "npm --prefix apps/web run dev",
     "test": "tsx --test tests/unit/*.test.ts tests/integration/*.test.ts",
     "test:unit": "tsx --test tests/unit/*.test.ts",
     "test:integration": "tsx --test tests/integration/*.test.ts",
     "db:migrate": "tsx scripts/migrate-all.ts",
-    "db:generate": "tsx scripts/generate-all.ts"
+    "db:generate": "tsx scripts/generate-all.ts",
+    "seed": "tsx scripts/seed.ts"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

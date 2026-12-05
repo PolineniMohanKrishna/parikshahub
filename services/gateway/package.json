@@ -1,0 +1,22 @@
+{
+  "name": "@parikshahub/gateway",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@parikshahub/shared": "*",
+    "cors": "^2.8.5",
+    "express": "^5.3.0",
+    "helmet": "^8.1.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2"
+  }
+}

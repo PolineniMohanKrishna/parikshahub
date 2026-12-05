@@ -6,31 +6,39 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApplicationsService } from '../../services/applications/src/app';
 import { getApplicationsDb } from '../../services/applications/src/db';
+import { closeInfraPool } from '../../packages/shared/src/pg-pool';
 
 describe('Exams, Applications, Photo Storage, and Privacy (Invariant 10)', () => {
   let stopApp: () => Promise<void>;
   let baseUrl = '';
   const db = getApplicationsDb();
 
+  const testEmails = ['admin-app@pariksha.gov', 'asha-app@example.com', 'ravi-app@example.com'];
+  const examTitle = 'Saptagiri State Exam 2026 (AppTest)';
+
+  async function cleanupTestData() {
+    const users = await db.user.findMany({ where: { email: { in: testEmails } }, select: { id: true } });
+    const userIds = users.map((u) => u.id);
+    if (userIds.length > 0) {
+      await db.payment.deleteMany({ where: { userId: { in: userIds } } });
+      await db.application.deleteMany({ where: { userId: { in: userIds } } });
+    }
+    await db.exam.deleteMany({ where: { title: examTitle } });
+    await db.user.deleteMany({ where: { email: { in: testEmails } } });
+  }
+
   before(async () => {
-    await db.application.deleteMany();
-    await db.exam.deleteMany();
-    await db.user.deleteMany({
-      where: { email: { in: ['admin-app@pariksha.gov', 'asha-app@example.com', 'ravi-app@example.com'] } },
-    });
+    await cleanupTestData();
     const svc = await startApplicationsService(4212);
     stopApp = svc.stop;
     baseUrl = `http://localhost:${svc.port}`;
   });
 
   after(async () => {
-    await db.application.deleteMany();
-    await db.exam.deleteMany();
-    await db.user.deleteMany({
-      where: { email: { in: ['admin-app@pariksha.gov', 'asha-app@example.com', 'ravi-app@example.com'] } },
-    });
+    await cleanupTestData();
     await stopApp?.();
     await db.$disconnect();
+    await closeInfraPool();
   });
 
   it('creates exam as ADMIN, submits application with photo, updates photo, and blocks cross-candidate access', async () => {
@@ -83,7 +91,7 @@ describe('Exams, Applications, Photo Storage, and Privacy (Invariant 10)', () =>
     const examRes = await fetch(`${baseUrl}/exams`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${admin.token}` },
-      body: JSON.stringify({ title: 'Saptagiri State Exam 2026', feeAmount: 500 }),
+      body: JSON.stringify({ title: examTitle, feeAmount: 500 }),
     });
     assert.equal(examRes.status, 201);
     const { exam } = (await examRes.json()) as any;

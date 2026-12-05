@@ -1,18 +1,27 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
-import { traceMiddleware, logInfo, logError, getConfig } from '@parikshahub/shared';
+import {
+  traceMiddleware,
+  logInfo,
+  logError,
+  getConfig,
+  getBroker,
+  EventTypes,
+} from '@parikshahub/shared';
 import { getApplicationsDb } from './db';
 import { createAuthRouter } from './routes/auth.routes';
 import { createExamRouter } from './routes/exam.routes';
 import { createApplicationRouter } from './routes/application.routes';
+import { createPaymentRouter } from './routes/payment.routes';
 import { HttpError } from './services/auth.service';
+import { PaymentService } from './services/payment.service';
 
 const SERVICE_NAME = 'applications-service';
 
 export function createApplicationsApp() {
   const app = express();
   app.use(cors());
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '5mb' }));
   app.use(traceMiddleware(SERVICE_NAME));
 
   const db = getApplicationsDb();
@@ -29,6 +38,7 @@ export function createApplicationsApp() {
   app.use('/auth', createAuthRouter());
   app.use('/exams', createExamRouter());
   app.use('/applications', createApplicationRouter());
+  app.use('/payments', createPaymentRouter());
 
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
@@ -44,8 +54,27 @@ export function createApplicationsApp() {
 
 export async function startApplicationsService(portOverride?: number) {
   const cfg = getConfig();
-  const port = portOverride ?? cfg.applicationsPort;
+  const port = portOverride ?? cfg.ports.applications;
   const app = createApplicationsApp();
+  const db = getApplicationsDb();
+  const paymentService = new PaymentService();
+
+  const sub = await getBroker()
+    .subscribeEvents('applications-service', [EventTypes.OBJECTION_UPHELD], async (event) => {
+      const payload = event.payload as { objectionId: string; paymentId?: string };
+      const already = await db.processedEvent.findUnique({ where: { eventId: event.eventId } });
+      if (already) return;
+      if (payload.paymentId || payload.objectionId) {
+        await paymentService.processIdempotentRefund(payload.paymentId || payload.objectionId, event.traceId);
+      }
+      await db.processedEvent.create({
+        data: { eventId: event.eventId, eventType: event.eventType },
+      });
+    })
+    .catch((err) => {
+      logError(SERVICE_NAME, 'startup', 'Event subscription deferred', err);
+      return null;
+    });
 
   const server = app.listen(port, () => {
     logInfo(SERVICE_NAME, 'startup', `Listening on port ${port}`);
@@ -56,6 +85,7 @@ export async function startApplicationsService(portOverride?: number) {
     server,
     port,
     stop: async () => {
+      await sub?.stop();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };

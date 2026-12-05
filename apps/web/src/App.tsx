@@ -11,7 +11,7 @@ interface AuthResponse {
 }
 
 export function App() {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+  const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loadingMe, setLoadingMe] = useState<boolean>(Boolean(token));
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -55,7 +55,7 @@ export function App() {
         setUser(res.data.user);
         setLastTraceId(res.traceId);
       } else {
-        localStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(TOKEN_KEY);
         setToken(null);
         setUser(null);
       }
@@ -80,7 +80,7 @@ export function App() {
       setError(res.error || 'Login failed');
       return;
     }
-    localStorage.setItem(TOKEN_KEY, res.data.token);
+    sessionStorage.setItem(TOKEN_KEY, res.data.token);
     clearAuthForm();
     setView('portal');
     setToken(res.data.token);
@@ -110,7 +110,7 @@ export function App() {
       setError(res.error || 'Registration failed');
       return;
     }
-    localStorage.setItem(TOKEN_KEY, res.data.token);
+    sessionStorage.setItem(TOKEN_KEY, res.data.token);
     clearAuthForm();
     setView('portal');
     setToken(res.data.token);
@@ -123,7 +123,7 @@ export function App() {
       const res = await apiRequest('/auth/logout', { method: 'POST', token });
       traceId = res.traceId;
     }
-    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
     clearAuthForm();
     setToken(null);
     setUser(null);

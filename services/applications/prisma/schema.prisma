@@ -23,6 +23,19 @@ enum ApplicationStatus {
   SUBMITTED
 }
 
+enum PaymentPurpose {
+  EXAM_FEE
+  OBJECTION_FEE
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+}
+
 model User {
   id           String        @id @default(uuid())
   email        String        @unique
@@ -66,8 +79,48 @@ model Application {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
-  user User @relation(fields: [userId], references: [id])
-  exam Exam @relation(fields: [examId], references: [id])
+  user     User      @relation(fields: [userId], references: [id])
+  exam     Exam      @relation(fields: [examId], references: [id])
+  payments Payment[]
 
   @@unique([userId, examId])
+}
+
+model Payment {
+  id                   String         @id @default(uuid())
+  applicationId        String?
+  userId               String
+  purpose              PaymentPurpose @default(EXAM_FEE)
+  referenceId          String
+  amount               Int
+  status               PaymentStatus  @default(PENDING)
+  gatewayOrderId       String?        @unique
+  gatewayPaymentId     String?        @unique
+  idempotencyKey       String         @unique
+  refundIdempotencyKey String?        @unique
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  application Application? @relation(fields: [applicationId], references: [id])
+}
+
+model OutboxEvent {
+  id          String    @id
+  eventType   String
+  version     Int       @default(1)
+  traceId     String
+  producer    String
+  aggregateId String
+  payload     Json
+  occurredAt  DateTime  @default(now())
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id
+  eventType   String
+  processedAt DateTime @default(now())
 }

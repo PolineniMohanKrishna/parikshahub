@@ -2,6 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest, AuthUser } from '../api';
 import { District, Exam } from './AdminPortal';
 
+interface PaymentRecord {
+  id: string;
+  status: string;
+  amount: number;
+  gatewayOrderId?: string | null;
+  gatewayPaymentId?: string | null;
+}
+
 interface Application {
   id: string;
   examId: string;
@@ -15,6 +23,7 @@ interface Application {
   status: string;
   appliedAt: string;
   exam?: Exam;
+  payments?: PaymentRecord[];
 }
 
 type CandidateTab = 'notifications' | 'apply' | 'applications';
@@ -172,7 +181,77 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
     await refresh();
   }
 
+  async function handlePayFee(app: Application) {
+    setError(null);
+    setMessage(null);
+    const initRes = await apiRequest<{ alreadyPaid: boolean; payment: PaymentRecord }>(
+      '/payments/initiate',
+      {
+        method: 'POST',
+        token,
+        body: { purpose: 'EXAM_FEE', referenceId: app.id, applicationId: app.id },
+      }
+    );
+    if (initRes.error || !initRes.data) {
+      setError(initRes.error || 'Failed to initiate payment');
+      return;
+    }
+    if (initRes.data.alreadyPaid) {
+      setMessage('Exam fee is already paid.');
+      await refresh();
+      return;
+    }
+
+    const orderId = initRes.data.payment.gatewayOrderId;
+    if (!orderId) {
+      setError('Missing gateway order ID');
+      return;
+    }
+
+    const payRes = await apiRequest<{ status: string; simulatedTimeout?: boolean }>(
+      `/sim/payment-gateway/orders/${orderId}/pay`,
+      { method: 'POST', token, body: {} }
+    );
+    if (payRes.error) {
+      setError(payRes.error);
+      await refresh();
+      return;
+    }
+    if (payRes.data?.simulatedTimeout) {
+      setMessage('Gateway callback timed out — click "Reconcile Payment Status" to sync from gateway.');
+    } else {
+      setMessage('Exam fee paid and confirmed.');
+    }
+    await refresh();
+  }
+
+  async function handleReconcile(paymentId: string) {
+    setError(null);
+    setMessage(null);
+    const res = await apiRequest<{ reconciled: boolean; payment: PaymentRecord }>(
+      `/payments/${paymentId}/reconcile`,
+      { method: 'POST', token }
+    );
+    if (res.error || !res.data) {
+      setError(res.error || 'Failed to reconcile payment');
+      return;
+    }
+    setMessage(
+      res.data.reconciled
+        ? `Payment reconciled: ${res.data.payment.status}`
+        : `Current payment status: ${res.data.payment.status}`
+    );
+    await refresh();
+  }
+
   const appliedExamIds = new Set(applications.map((a) => a.examId));
+  const availableExams = exams.filter((ex) => !appliedExamIds.has(ex.id));
+
+  useEffect(() => {
+    if (!availableExams.some((ex) => ex.id === selectedExamId)) {
+      setSelectedExamId(availableExams[0]?.id || '');
+    }
+  }, [exams, applications]);
 
   return (
     <div>
@@ -269,8 +348,12 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
       {tab === 'apply' && (
         <div className="card">
           <h2 className="card-title">Online Examination Application Form</h2>
-          {exams.length === 0 ? (
-            <p className="subtitle">No open examinations available to apply for.</p>
+          {availableExams.length === 0 ? (
+            <p className="subtitle">
+              {exams.length === 0
+                ? 'No open examinations available to apply for.'
+                : 'You have already applied to all open examinations. View your applications under My Applications.'}
+            </p>
           ) : (
             <form onSubmit={handleApply}>
               <div className="meta-row" style={{ marginBottom: '16px' }}>
@@ -295,7 +378,7 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
                   value={selectedExamId}
                   onChange={(e) => setSelectedExamId(e.target.value)}
                 >
-                  {exams.map((ex) => (
+                  {availableExams.map((ex) => (
                     <option key={ex.id} value={ex.id}>
                       {ex.title} — Fee ₹{ex.feeAmount}
                     </option>
@@ -439,6 +522,29 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
                     {a.needsScribe ? 'Scribe Requested' : 'No Scribe'} ·{' '}
                     {a.feeWaiver ? 'Fee Waived' : `Fee ₹${a.exam?.feeAmount ?? 500}`}
                   </div>
+                  {!a.feeWaiver && (
+                    <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      {a.status === 'PENDING_PAYMENT' && (
+                        <button className="btn btn-accent" type="button" onClick={() => void handlePayFee(a)}>
+                          Pay Exam Fee (₹{a.exam?.feeAmount ?? 500})
+                        </button>
+                      )}
+                      {a.payments?.[0] && a.payments[0].status !== 'PAID' && (
+                        <button
+                          className="btn btn-secondary"
+                          type="button"
+                          onClick={() => void handleReconcile(a.payments![0].id)}
+                        >
+                          Reconcile Payment Status ({a.payments[0].status})
+                        </button>
+                      )}
+                      {a.payments?.[0]?.status === 'PAID' && (
+                        <span className="badge badge-ok">
+                          Fee Paid ({a.payments[0].gatewayPaymentId})
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div style={{ marginTop: '10px' }}>
                     <label style={{ fontSize: '0.85rem', fontWeight: 600 }}>
                       Replace Photograph (current v{a.photoVersion}):{' '}
