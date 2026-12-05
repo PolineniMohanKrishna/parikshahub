@@ -24,6 +24,40 @@ export const UpdateFaultsDtoSchema = z.object({
       callbackMismatchFail: z.boolean().optional(),
     })
     .optional(),
+  sms: z
+    .object({
+      rateLimitPerSec: z.number().int().min(1).max(5000).optional(),
+      silentDropRate: z.number().min(0).max(1).optional(),
+      dropRecipients: z.array(z.string()).optional(),
+    })
+    .optional(),
+  whatsapp: z
+    .object({
+      receiptDelayMs: z.number().int().min(0).max(30000).optional(),
+    })
+    .optional(),
+  departments: z
+    .record(
+      z.string(),
+      z.object({
+        down: z.boolean(),
+        secret: z.string().optional(),
+      })
+    )
+    .optional(),
+});
+
+export const SendSmsDtoSchema = z.object({
+  recipient: z.string().min(1),
+  body: z.string().min(1),
+  referenceKey: z.string().min(1),
+});
+
+export const SendWhatsAppDtoSchema = z.object({
+  recipient: z.string().min(1),
+  body: z.string().min(1),
+  referenceKey: z.string().min(1),
+  receiptCallbackUrl: z.string().url().optional(),
 });
 
 export const HubUploadDtoSchema = z.object({

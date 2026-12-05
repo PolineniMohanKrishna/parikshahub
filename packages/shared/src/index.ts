@@ -9,3 +9,4 @@ export * from './prng';
 export * from './events';
 export * from './broker';
 export * from './outbox';
+export * from './redis';

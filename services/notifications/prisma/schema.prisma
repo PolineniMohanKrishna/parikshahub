@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("NOTIFICATIONS_DATABASE_URL")
+}
+
+model ContactDirectory {
+  userId    String   @id
+  fullName  String
+  phone     String
+  email     String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
+model NotificationDispatch {
+  id              String   @id @default(uuid())
+  recipientId     String
+  eventType       String
+  referenceKey    String
+  channel         String   // SMS | WHATSAPP
+  status          String   // QUEUED | ACCEPTED | DELIVERED | DROPPED_FALLBACK | FAILED
+  vendorMessageId String?
+  body            String
+  attemptCount    Int      @default(0)
+  lastError       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([recipientId, eventType, referenceKey, channel])
+  @@index([recipientId, createdAt])
+}
+
+model DepartmentSubscription {
+  deptId     String   @id
+  name       String
+  webhookUrl String
+  hmacSecret String
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}
+
+model DepartmentDelivery {
+  id           String    @id @default(uuid())
+  deptId       String
+  eventId      String
+  eventType    String
+  examId       String
+  revision     Int
+  status       String    // QUEUED | DELIVERED | FAILED
+  attemptCount Int       @default(0)
+  lastError    String?
+  payload      Json
+  deliveredAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([deptId, eventId])
+  @@index([deptId, status])
+}
+
+model OutboxEvent {
+  id          String    @id
+  eventType   String
+  version     Int
+  traceId     String
+  producer    String
+  aggregateId String
+  payload     Json
+  occurredAt  DateTime
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id
+  eventType   String
+  processedAt DateTime @default(now())
+}

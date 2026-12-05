@@ -15,6 +15,10 @@ export const QueueNames = {
   ADMIT_CARD_BULK: 'q.admit_card.bulk',
   SCAN_INGEST: 'q.scan.ingest',
   SCORE_SHEET: 'q.score.sheet',
+  NOTIFY_SMS: 'q.notify.sms',
+  NOTIFY_VERIFY: 'q.notify.verify',
+  NOTIFY_WHATSAPP: 'q.notify.whatsapp',
+  NOTIFY_DEPT: 'q.notify.dept',
 } as const;
 
 export const EventTypes = {
@@ -40,3 +44,65 @@ export const EventTypes = {
   RESULT_PUBLISHED: 'result.published',
   RESULT_CORRECTED: 'result.corrected',
 } as const;
+
+export interface NormalizedResultEntry {
+  applicationId: string;
+  userId: string;
+  rank: number;
+  rawMarks: number;
+  normalisedMarks: number;
+  wrongCount: number;
+  dob: string;
+  previousMarks?: number | null;
+  previousRank?: number | null;
+  departmentTags?: string[];
+}
+
+export interface NormalizedResultPayload {
+  examId: string;
+  revision: number;
+  normalisationVersion: number;
+  reason: string;
+  publishedAt: string;
+  candidateCount: number;
+  schemaVersion: number;
+  entries: NormalizedResultEntry[];
+}
+
+/**
+ * Scenario 17: Upcasts both v1 (flat fields) and v2 (summary block + departmentTags) shapes
+ * of `result.published` and `result.corrected` events into a canonical consumer structure so
+ * services on older and newer event versions run side by side cleanly.
+ */
+export function normalizeResultDomainEvent(event: DomainEvent): NormalizedResultPayload {
+  const raw = (event.payload || {}) as Record<string, any>;
+  const rawEntries: any[] = Array.isArray(raw.entries) ? raw.entries : [];
+  const entries: NormalizedResultEntry[] = rawEntries.map((e) => ({
+    applicationId: String(e.applicationId),
+    userId: String(e.userId),
+    rank: Number(e.rank),
+    rawMarks: Number(e.rawMarks ?? e.normalisedMarks ?? 0),
+    normalisedMarks: Number(e.normalisedMarks ?? e.rawMarks ?? 0),
+    wrongCount: Number(e.wrongCount ?? 0),
+    dob: String(e.dob || '2000-01-01'),
+    previousMarks: e.previousMarks !== undefined ? e.previousMarks : null,
+    previousRank: e.previousRank !== undefined ? e.previousRank : null,
+    ...(Array.isArray(e.departmentTags) ? { departmentTags: e.departmentTags } : {}),
+  }));
+
+  const count =
+    raw.summary?.totalRanked !== undefined
+      ? Number(raw.summary.totalRanked)
+      : Number(raw.candidateCount ?? entries.length);
+
+  return {
+    examId: String(raw.examId || event.aggregateId),
+    revision: Number(raw.revision || 1),
+    normalisationVersion: Number(raw.normalisationVersion || 1),
+    reason: String(raw.reason || (event.eventType === EventTypes.RESULT_CORRECTED ? 'Result correction' : 'Result publication')),
+    publishedAt: String(raw.publishedAt || event.occurredAt),
+    candidateCount: count,
+    schemaVersion: event.version || 1,
+    entries,
+  };
+}

@@ -3,6 +3,7 @@ import { apiRequest, AuthUser, UserRole } from './api';
 import { AdminPortal } from './components/AdminPortal';
 import { CandidatePortal } from './components/CandidatePortal';
 import { HubWorkspace, ReviewerWorkspace, ExpertWorkspace } from './components/ScoringWorkspaces';
+import { DepartmentWorkspace } from './components/OpsWorkspaces';
 
 const TOKEN_KEY = 'parikshahub_token';
 
@@ -524,6 +525,8 @@ export function App() {
           <ReviewerWorkspace token={token} />
         ) : user.role === 'SUBJECT_EXPERT' && token ? (
           <ExpertWorkspace token={token} />
+        ) : user.role === 'DEPARTMENT' && token ? (
+          <DepartmentWorkspace user={user} token={token} />
         ) : (
           <div className="card">
             <h2 className="card-title">{user.role} Workspace</h2>

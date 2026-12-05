@@ -20,11 +20,14 @@ export interface ServiceConfig {
   s3SecretKey: string;
   s3Region: string;
   localStorageDir: string;
+  redisUrl: string;
   ports: {
     gateway: number;
     applications: number;
     allocation: number;
     scoring: number;
+    notifications: number;
+    readModel: number;
     simulators: number;
   };
   urls: {
@@ -32,6 +35,8 @@ export interface ServiceConfig {
     applications: string;
     allocation: string;
     scoring: string;
+    notifications: string;
+    readModel: string;
     simulators: string;
   };
 }
@@ -57,11 +62,14 @@ export function getConfig(): ServiceConfig {
     s3SecretKey: process.env.S3_SECRET_KEY || 'minioadmin',
     s3Region: process.env.S3_REGION || 'us-east-1',
     localStorageDir: process.env.LOCAL_STORAGE_DIR || '.local-storage',
+    redisUrl: process.env.REDIS_URL || '',
     ports: {
       gateway: Number(process.env.GATEWAY_PORT || 4000),
       applications: Number(process.env.APPLICATIONS_PORT || 4001),
       allocation: Number(process.env.ALLOCATION_PORT || 4002),
       scoring: Number(process.env.SCORING_PORT || 4003),
+      notifications: Number(process.env.NOTIFICATIONS_PORT || 4004),
+      readModel: Number(process.env.READ_MODEL_PORT || 4005),
       simulators: Number(process.env.SIMULATORS_PORT || 4006),
     },
     urls: {
@@ -69,6 +77,8 @@ export function getConfig(): ServiceConfig {
       applications: process.env.APPLICATIONS_URL || 'http://localhost:4001',
       allocation: process.env.ALLOCATION_URL || 'http://localhost:4002',
       scoring: process.env.SCORING_URL || 'http://localhost:4003',
+      notifications: process.env.NOTIFICATIONS_URL || 'http://localhost:4004',
+      readModel: process.env.READ_MODEL_URL || 'http://localhost:4005',
       simulators: process.env.SIMULATORS_URL || 'http://localhost:4006',
     },
   };

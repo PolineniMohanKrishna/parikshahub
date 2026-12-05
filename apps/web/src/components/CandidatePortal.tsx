@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest, AuthUser } from '../api';
 import { District, Exam } from './AdminPortal';
 import { CandidateScoringTab } from './ScoringWorkspaces';
+import { CandidateNotificationsPanel } from './OpsWorkspaces';
 
 interface PaymentRecord {
   id: string;
@@ -680,7 +681,10 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
         </div>
       )}
       {tab === 'results' && (
-        <CandidateScoringTab token={token} applications={applications} exams={exams} />
+        <div style={{ display: 'grid', gap: '16px' }}>
+          <CandidateScoringTab token={token} applications={applications} exams={exams} />
+          <CandidateNotificationsPanel token={token} />
+        </div>
       )}
     </div>
   );

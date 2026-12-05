@@ -43,6 +43,8 @@ export async function checkUpstreamHealth() {
     ['applications', cfg.urls.applications],
     ['allocation', cfg.urls.allocation],
     ['scoring', cfg.urls.scoring],
+    ['notifications', cfg.urls.notifications],
+    ['read-model', cfg.urls.readModel],
     ['simulators', cfg.urls.simulators],
   ] as const;
   const checks: Record<string, string> = {};

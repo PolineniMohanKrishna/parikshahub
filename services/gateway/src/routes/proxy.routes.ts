@@ -13,6 +13,8 @@ export function createProxyRouter(): Router {
   router.use('/admit-cards', (req, res) => proxyRequest(req, res, cfg.urls.applications, `/admit-cards${req.url}`));
   router.use('/allocation', (req, res) => proxyRequest(req, res, cfg.urls.allocation, `/allocation${req.url}`));
   router.use('/scoring', (req, res) => proxyRequest(req, res, cfg.urls.scoring, `/scoring${req.url}`));
+  router.use('/notifications', (req, res) => proxyRequest(req, res, cfg.urls.notifications, `/notifications${req.url}`));
+  router.use('/read', (req, res) => proxyRequest(req, res, cfg.urls.readModel, `/read${req.url}`));
   router.use('/sim', (req, res) => proxyRequest(req, res, cfg.urls.simulators, `/sim${req.url}`));
 
   return router;

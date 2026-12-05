@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("READ_MODEL_DATABASE_URL")
+}
+
+model ReadAdmitCard {
+  qrToken           String   @id
+  admitCardId       String   @unique
+  applicationId     String
+  userId            String
+  examId            String
+  version           Int
+  status            String   // ISSUED | INVALIDATED
+  invalidatedReason String?
+  centreId          String
+  centreName        String
+  district          String
+  shiftId           String
+  shiftLabel        String
+  seatNumber        Int
+  isGroundFloor     Boolean  @default(false)
+  hasScribe         Boolean  @default(false)
+  issuedAt          DateTime?
+  updatedAt         DateTime @updatedAt
+}
+
+model ReadResultRevision {
+  id                   String   @id @default(uuid())
+  examId               String
+  revision             Int
+  normalisationVersion Int
+  reason               String
+  schemaVersion        Int      @default(1)
+  publishAt            DateTime
+  publishedAt          DateTime?
+  createdAt            DateTime @default(now())
+
+  @@unique([examId, revision])
+}
+
+model ReadMeritEntry {
+  id              String   @id @default(uuid())
+  examId          String
+  revision        Int
+  applicationId   String
+  userId          String
+  rank            Int
+  rawMarks        Float
+  normalisedMarks Float
+  wrongCount      Int      @default(0)
+  dob             String   @default("2000-01-01")
+  previousMarks   Float?
+  previousRank    Int?
+  reason          String?
+  createdAt       DateTime @default(now())
+
+  @@unique([examId, revision, applicationId])
+  @@index([examId, revision, rank])
+  @@index([userId, examId])
+}
+
+model ReadEventLog {
+  eventId     String   @id
+  eventType   String
+  version     Int
+  traceId     String
+  producer    String
+  aggregateId String
+  payload     Json
+  occurredAt  DateTime
+  recordedAt  DateTime @default(now())
+
+  @@index([traceId])
+  @@index([aggregateId, occurredAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id
+  eventType   String
+  processedAt DateTime @default(now())
+}

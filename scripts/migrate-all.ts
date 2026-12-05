@@ -23,7 +23,8 @@ async function main() {
   const pool = new Pool({ connectionString: baseUrl });
   try {
     for (const svc of services) {
-      await pool.query(`CREATE SCHEMA IF NOT EXISTS "${svc}";`);
+      const schemaName = svc.replace(/-/g, '_');
+      await pool.query(`CREATE SCHEMA IF NOT EXISTS "${schemaName}";`);
     }
   } finally {
     await pool.end();

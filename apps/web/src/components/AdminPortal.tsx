@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../api';
 import { AdminScoringTab } from './ScoringWorkspaces';
+import { AdminOpsTools } from './OpsWorkspaces';
 
 export interface Exam {
   id: string;
@@ -648,61 +649,64 @@ export function AdminPortal({ token }: { token: string }) {
       ) : tab === 'scoring' ? (
         <AdminScoringTab token={token} exams={exams} />
       ) : (
-        <div className="grid-2">
-          <div className="card">
-            <h2 className="card-title">System Clock Control</h2>
-            <p className="subtitle">
-              Effective time: <strong>{clockState?.now || 'Loading...'}</strong> ({clockState?.mode || 'REAL'})
-            </p>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
-              <button className="btn btn-secondary" type="button" onClick={() => void handleAdvanceClock(3600_000)}>
-                +1 Hour
-              </button>
-              <button className="btn btn-secondary" type="button" onClick={() => void handleAdvanceClock(86_400_000)}>
-                +1 Day
-              </button>
-              <button className="btn" type="button" onClick={() => void handleResetClock()}>
-                Reset to Real Time
-              </button>
+        <div>
+          <div className="grid-2">
+            <div className="card">
+              <h2 className="card-title">System Clock Control</h2>
+              <p className="subtitle">
+                Effective time: <strong>{clockState?.now || 'Loading...'}</strong> ({clockState?.mode || 'REAL'})
+              </p>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
+                <button className="btn btn-secondary" type="button" onClick={() => void handleAdvanceClock(3600_000)}>
+                  +1 Hour
+                </button>
+                <button className="btn btn-secondary" type="button" onClick={() => void handleAdvanceClock(86_400_000)}>
+                  +1 Day
+                </button>
+                <button className="btn" type="button" onClick={() => void handleResetClock()}>
+                  Reset to Real Time
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div className="card">
-            <h2 className="card-title">Payment Gateway Fault Switches</h2>
-            <div style={{ display: 'grid', gap: '10px' }}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={faults.timeoutOnCallback}
-                  onChange={(e) => void handleSaveFaults({ ...faults, timeoutOnCallback: e.target.checked })}
-                />{' '}
-                Timeout on Callback
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={faults.callbackMismatchFail}
-                  onChange={(e) => void handleSaveFaults({ ...faults, callbackMismatchFail: e.target.checked })}
-                />{' '}
-                Callback Reports FAILED (while Status Query returns PAID)
-              </label>
-              <label style={{ fontSize: '0.88rem', fontWeight: 600 }}>
-                Duplicate Callback Count:{' '}
-                <select
-                  value={faults.duplicateCallbackCount}
-                  onChange={(e) =>
-                    void handleSaveFaults({ ...faults, duplicateCallbackCount: Number(e.target.value) })
-                  }
-                  style={{ width: '72px', marginLeft: '6px' }}
-                >
-                  <option value={1}>1</option>
-                  <option value={2}>2</option>
-                  <option value={3}>3</option>
-                  <option value={5}>5</option>
-                </select>
-              </label>
+            <div className="card">
+              <h2 className="card-title">Payment Gateway Fault Switches</h2>
+              <div style={{ display: 'grid', gap: '10px' }}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={faults.timeoutOnCallback}
+                    onChange={(e) => void handleSaveFaults({ ...faults, timeoutOnCallback: e.target.checked })}
+                  />{' '}
+                  Timeout on Callback
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={faults.callbackMismatchFail}
+                    onChange={(e) => void handleSaveFaults({ ...faults, callbackMismatchFail: e.target.checked })}
+                  />{' '}
+                  Callback Reports FAILED (while Status Query returns PAID)
+                </label>
+                <label style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+                  Duplicate Callback Count:{' '}
+                  <select
+                    value={faults.duplicateCallbackCount}
+                    onChange={(e) =>
+                      void handleSaveFaults({ ...faults, duplicateCallbackCount: Number(e.target.value) })
+                    }
+                    style={{ width: '72px', marginLeft: '6px' }}
+                  >
+                    <option value={1}>1</option>
+                    <option value={2}>2</option>
+                    <option value={3}>3</option>
+                    <option value={5}>5</option>
+                  </select>
+                </label>
+              </div>
             </div>
           </div>
+          <AdminOpsTools token={token} exams={exams} />
         </div>
       )}
     </div>

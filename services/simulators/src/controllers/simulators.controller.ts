@@ -4,15 +4,19 @@ import {
   PayOrderDtoSchema,
   UpdateFaultsDtoSchema,
   HubUploadDtoSchema,
+  SendSmsDtoSchema,
+  SendWhatsAppDtoSchema,
 } from '../dto/simulators.dto';
 import { PaymentGatewaySimService } from '../services/payment-gateway.service';
 import { ScanningHubSimService } from '../services/scanning-hub.service';
+import { MessagingSimService } from '../services/messaging-sim.service';
 
 const simService = new PaymentGatewaySimService();
 const hubSimService = new ScanningHubSimService();
+const msgSimService = new MessagingSimService();
 
 export function getFaultsController(_req: Request, res: Response) {
-  res.json({ faults: simService.getFaults() });
+  res.json({ faults: { ...simService.getFaults(), ...msgSimService.getFaults() } });
 }
 
 export function updateFaultsController(req: Request, res: Response) {
@@ -21,11 +25,15 @@ export function updateFaultsController(req: Request, res: Response) {
     res.status(400).json({ error: parsed.error.flatten(), traceId: req.traceId });
     return;
   }
-  res.json({ faults: simService.updateFaults(parsed.data), traceId: req.traceId });
+  const pay = simService.updateFaults(parsed.data);
+  const msg = msgSimService.updateFaults(parsed.data);
+  res.json({ faults: { ...pay, ...msg }, traceId: req.traceId });
 }
 
 export function resetFaultsController(_req: Request, res: Response) {
-  res.json({ faults: simService.resetFaults() });
+  const pay = simService.resetFaults();
+  msgSimService.reset();
+  res.json({ faults: { ...pay, ...msgSimService.getFaults() } });
 }
 
 export function createOrderController(req: Request, res: Response, next: NextFunction) {
@@ -81,4 +89,69 @@ export async function hubUploadBatchController(req: Request, res: Response, next
   } catch (err) {
     next(err);
   }
+}
+
+export function sendSmsController(req: Request, res: Response, next: NextFunction) {
+  try {
+    const parsed = SendSmsDtoSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten(), traceId: req.traceId });
+      return;
+    }
+    res.status(202).json(msgSimService.sendSms(parsed.data, req.traceId));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function getSmsReceiptController(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json(msgSimService.getSmsReceipt(String(req.params.messageId)));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function listSmsController(_req: Request, res: Response) {
+  res.json({ messages: msgSimService.listSms() });
+}
+
+export function sendWhatsAppController(req: Request, res: Response, next: NextFunction) {
+  try {
+    const parsed = SendWhatsAppDtoSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten(), traceId: req.traceId });
+      return;
+    }
+    res.status(202).json(msgSimService.sendWhatsApp(parsed.data, req.traceId));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function listWhatsAppController(_req: Request, res: Response) {
+  res.json({ messages: msgSimService.listWhatsApp() });
+}
+
+export function receiveDeptWebhookController(req: Request, res: Response, next: NextFunction) {
+  try {
+    const rawBody = JSON.stringify(req.body || {});
+    const result = msgSimService.receiveDepartmentWebhook(
+      String(req.params.deptId),
+      {
+        signature: req.header('x-parikshahub-signature'),
+        timestamp: req.header('x-parikshahub-timestamp'),
+      },
+      rawBody,
+      req.body,
+      req.traceId
+    );
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function listDeptDeliveriesController(req: Request, res: Response) {
+  res.json({ deliveries: msgSimService.listDepartmentDeliveries(String(req.params.deptId)) });
 }
