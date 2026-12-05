@@ -3,10 +3,13 @@ import {
   CreateOrderDtoSchema,
   PayOrderDtoSchema,
   UpdateFaultsDtoSchema,
+  HubUploadDtoSchema,
 } from '../dto/simulators.dto';
 import { PaymentGatewaySimService } from '../services/payment-gateway.service';
+import { ScanningHubSimService } from '../services/scanning-hub.service';
 
 const simService = new PaymentGatewaySimService();
+const hubSimService = new ScanningHubSimService();
 
 export function getFaultsController(_req: Request, res: Response) {
   res.json({ faults: simService.getFaults() });
@@ -57,6 +60,24 @@ export async function payOrderController(req: Request, res: Response, next: Next
     }
     const result = await simService.payOrder(String(req.params.orderId), parsed.data, req.traceId);
     res.json({ ...result, traceId: req.traceId });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function hubUploadBatchController(req: Request, res: Response, next: NextFunction) {
+  try {
+    const parsed = HubUploadDtoSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten(), traceId: req.traceId });
+      return;
+    }
+    const result = await hubSimService.uploadBatch(
+      parsed.data,
+      req.header('authorization'),
+      req.traceId
+    );
+    res.status(result.partialFailure ? 503 : 202).json({ ...result, traceId: req.traceId });
   } catch (err) {
     next(err);
   }

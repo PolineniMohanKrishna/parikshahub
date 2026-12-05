@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../api';
+import { AdminScoringTab } from './ScoringWorkspaces';
 
 export interface Exam {
   id: string;
@@ -14,7 +15,7 @@ export interface District {
   name: string;
 }
 
-type AdminTab = 'overview' | 'exams' | 'allocation' | 'controls';
+type AdminTab = 'overview' | 'exams' | 'allocation' | 'scoring' | 'controls';
 
 interface CentreItem {
   id: string;
@@ -268,6 +269,13 @@ export function AdminPortal({ token }: { token: string }) {
           onClick={() => setTab('allocation')}
         >
           Centres &amp; Allocation ({centres.length})
+        </button>
+        <button
+          type="button"
+          className={`tab ${tab === 'scoring' ? 'active' : ''}`}
+          onClick={() => setTab('scoring')}
+        >
+          Keys, Scoring &amp; Results
         </button>
         <button
           type="button"
@@ -637,6 +645,8 @@ export function AdminPortal({ token }: { token: string }) {
             </div>
           )}
         </div>
+      ) : tab === 'scoring' ? (
+        <AdminScoringTab token={token} exams={exams} />
       ) : (
         <div className="grid-2">
           <div className="card">

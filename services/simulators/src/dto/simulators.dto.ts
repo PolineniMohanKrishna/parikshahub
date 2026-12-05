@@ -26,6 +26,27 @@ export const UpdateFaultsDtoSchema = z.object({
     .optional(),
 });
 
+export const HubUploadDtoSchema = z.object({
+  examId: z.string().min(1),
+  hubId: z.string().min(1).default('HUB-01'),
+  batchId: z.string().min(1),
+  entries: z
+    .array(
+      z.object({
+        applicationId: z.string().min(1),
+        shiftId: z.string().min(1),
+        responses: z.array(z.string()).optional(),
+      })
+    )
+    .min(1),
+  resumeFromIndex: z.number().int().min(0).optional(),
+  failAfterCount: z.number().int().min(1).optional(),
+  duplicateUpload: z.boolean().optional(),
+  unreadableIndices: z.array(z.number().int().min(0)).optional(),
+  corruptIndices: z.array(z.number().int().min(0)).optional(),
+});
+
 export type CreateOrderDto = z.infer<typeof CreateOrderDtoSchema>;
 export type PayOrderDto = z.infer<typeof PayOrderDtoSchema>;
 export type UpdateFaultsDto = z.infer<typeof UpdateFaultsDtoSchema>;
+export type HubUploadDto = z.infer<typeof HubUploadDtoSchema>;

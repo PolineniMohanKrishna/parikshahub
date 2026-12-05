@@ -269,6 +269,38 @@ export class AdmitCardService {
     return { generated: updated };
   }
 
+  /**
+   * Re-enqueues QUEUED/stale GENERATING cards older than minAgeMs whose broker jobs
+   * may have been purged/lost so candidates never get stuck indefinitely in QUEUED.
+   */
+  async requeueOrphanedCards(minAgeMs = 5000, traceId = 'worker-recovery'): Promise<number> {
+    const cutoff = new Date(Date.now() - minAgeMs);
+    const stuck = await this.db.admitCard.findMany({
+      where: {
+        status: { in: ['QUEUED', 'GENERATING'] },
+        updatedAt: { lt: cutoff },
+      },
+    });
+    if (stuck.length === 0) return 0;
+
+    const broker = getBroker();
+    let requeued = 0;
+    for (const card of stuck) {
+      await broker.enqueue(
+        QueueNames.ADMIT_CARD_PRIORITY,
+        {
+          admitCardId: card.id,
+          applicationId: card.applicationId,
+          userId: card.userId,
+          version: card.version,
+        },
+        { priority: 'high', traceId }
+      );
+      requeued++;
+    }
+    return requeued;
+  }
+
   async getMine(userId: string) {
     return this.db.admitCard.findMany({
       where: { userId },

@@ -6,6 +6,7 @@ import {
   createOrderController,
   getOrderStatusController,
   payOrderController,
+  hubUploadBatchController,
 } from '../controllers/simulators.controller';
 
 export function createSimulatorsRouter(): Router {
@@ -17,5 +18,6 @@ export function createSimulatorsRouter(): Router {
   router.post('/payment-gateway/orders', createOrderController);
   router.get('/payment-gateway/orders/:orderId/status', getOrderStatusController);
   router.post('/payment-gateway/orders/:orderId/pay', payOrderController);
+  router.post('/scanning-hub/upload-batch', hubUploadBatchController);
   return router;
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiRequest, AuthUser, UserRole } from './api';
 import { AdminPortal } from './components/AdminPortal';
 import { CandidatePortal } from './components/CandidatePortal';
+import { HubWorkspace, ReviewerWorkspace, ExpertWorkspace } from './components/ScoringWorkspaces';
 
 const TOKEN_KEY = 'parikshahub_token';
 
@@ -517,6 +518,12 @@ export function App() {
           <AdminPortal token={token} />
         ) : user.role === 'CANDIDATE' && token ? (
           <CandidatePortal user={user} token={token} />
+        ) : user.role === 'HUB' && token ? (
+          <HubWorkspace token={token} />
+        ) : user.role === 'REVIEWER' && token ? (
+          <ReviewerWorkspace token={token} />
+        ) : user.role === 'SUBJECT_EXPERT' && token ? (
+          <ExpertWorkspace token={token} />
         ) : (
           <div className="card">
             <h2 className="card-title">{user.role} Workspace</h2>

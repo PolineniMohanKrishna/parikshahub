@@ -5,6 +5,8 @@ const services = [
   { name: 'admit-worker', cmd: 'npm', args: ['--workspace=@parikshahub/applications-service', 'run', 'worker'] },
   { name: 'allocation', cmd: 'npm', args: ['--workspace=@parikshahub/allocation-service', 'run', 'dev'] },
   { name: 'allocation-worker', cmd: 'npm', args: ['--workspace=@parikshahub/allocation-service', 'run', 'worker'] },
+  { name: 'scoring', cmd: 'npm', args: ['--workspace=@parikshahub/scoring-service', 'run', 'dev'] },
+  { name: 'scoring-worker', cmd: 'npm', args: ['--workspace=@parikshahub/scoring-service', 'run', 'worker'] },
   { name: 'simulators', cmd: 'npm', args: ['--workspace=@parikshahub/simulators-service', 'run', 'dev'] },
   { name: 'gateway', cmd: 'npm', args: ['--workspace=@parikshahub/gateway', 'run', 'dev'] },
   { name: 'web', cmd: 'npm', args: ['--prefix', 'apps/web', 'run', 'dev'] },

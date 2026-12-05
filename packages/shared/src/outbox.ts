@@ -39,7 +39,9 @@ export async function writeOutboxEvent(
   input: OutboxRecordInput,
   occurredAt?: Date
 ): Promise<DomainEvent> {
-  const evt = buildDomainEvent(input, occurredAt);
+  const prefix = process.env.BROKER_NAMESPACE || '';
+  const namespacedInput = prefix ? { ...input, producer: `${prefix}${input.producer}` } : input;
+  const evt = buildDomainEvent(namespacedInput, occurredAt);
   await tx.outboxEvent.create({
     data: {
       id: evt.eventId,
@@ -78,8 +80,14 @@ export function startOutboxRelay(
     if (!active || running) return;
     running = true;
     try {
+      const prefix = process.env.BROKER_NAMESPACE || '';
       const pending = await prisma.outboxEvent.findMany({
-        where: { publishedAt: null },
+        where: {
+          publishedAt: null,
+          ...(prefix
+            ? { producer: { startsWith: prefix } }
+            : { NOT: { producer: { startsWith: 'itest_' } } }),
+        },
         orderBy: { createdAt: 'asc' },
         take: 100,
       });

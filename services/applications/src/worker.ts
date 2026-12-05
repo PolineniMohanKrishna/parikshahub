@@ -55,7 +55,11 @@ export async function startAdmitCardWorker(options?: {
 
 if (require.main === module) {
   startAdmitCardWorker()
-    .then((handle) => {
+    .then(async (handle) => {
+      const recovered = await new AdmitCardService().requeueOrphanedCards(10_000).catch(() => 0);
+      if (recovered > 0) {
+        logInfo('admit-card-worker', 'startup', `Re-queued ${recovered} orphaned admit card(s)`);
+      }
       const shutdown = async () => {
         await handle.stop();
         await getApplicationsDb().$disconnect();

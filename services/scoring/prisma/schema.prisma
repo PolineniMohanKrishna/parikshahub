@@ -1,0 +1,241 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("SCORING_DATABASE_URL")
+}
+
+model ScoringCandidate {
+  applicationId String   @id
+  userId        String
+  examId        String
+  examTitle     String?
+  shiftId       String?
+  centreId      String?
+  seatNumber    Int?
+  fullName      String
+  dob           String   @default("2000-01-01")
+  updatedAt     DateTime @updatedAt
+  createdAt     DateTime @default(now())
+
+  @@index([examId, userId])
+}
+
+model ScoringShift {
+  id         String   @id
+  examId     String
+  label      String
+  day        Int
+  shiftOrder Int
+  createdAt  DateTime @default(now())
+
+  @@index([examId])
+}
+
+model AttendanceRecord {
+  id            String   @id @default(uuid())
+  examId        String
+  centreId      String
+  shiftId       String
+  applicationId String   @unique
+  status        String   // PRESENT | ABSENT
+  sequenceNo    Int      @default(1)
+  recordedAt    DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([examId, centreId])
+}
+
+model UploadBatch {
+  id            String   @id @default(uuid())
+  examId        String
+  hubId         String
+  batchId       String   @unique
+  expectedCount Int
+  receivedCount Int      @default(0)
+  status        String   @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model AnswerSheet {
+  id              String   @id @default(uuid())
+  examId          String
+  shiftId         String
+  applicationId   String
+  hubId           String
+  batchId         String
+  batchItemHash   String   @unique
+  imageKey        String
+  status          String   // UPLOADED | NEEDS_REVIEW | SCORED | FLAGGED_ABSENT | CORRUPT
+  rawResponses    Json
+  manualResponses Json?
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  errorDetail     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  scoreRecord ScoreRecord?
+
+  @@unique([examId, applicationId])
+  @@index([examId, status])
+  @@index([examId, shiftId])
+}
+
+model AnswerKey {
+  id          String   @id @default(uuid())
+  examId      String
+  shiftId     String
+  version     Int
+  kind        String   // PROVISIONAL | FINAL
+  questions   Json     // Array<{ q: number; correctOptions: string[]; dropped: boolean }>
+  notes       String?
+  createdBy   String
+  publishedAt DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([examId, shiftId, version])
+  @@index([examId, version])
+}
+
+model NormalisationRun {
+  id         String   @id @default(uuid())
+  examId     String
+  version    Int
+  kind       String   // PROVISIONAL | FINAL | CORRECTED
+  shiftStats Json     // { overall: {...}, shifts: { [shiftId]: {...} } }
+  reason     String?
+  computedAt DateTime
+  createdAt  DateTime @default(now())
+
+  @@unique([examId, version])
+}
+
+model ScoreRecord {
+  id                    String   @id @default(uuid())
+  examId                String
+  shiftId               String
+  applicationId         String   @unique
+  userId                String
+  sheetId               String   @unique
+  sheet                 AnswerSheet @relation(fields: [sheetId], references: [id])
+  imageKey              String
+  keyVersion            Int
+  normalisationVersion  Int
+  correctCount          Int
+  wrongCount            Int
+  blankCount            Int
+  droppedCount          Int
+  rawMarks              Float
+  normalisedMarks       Float
+  excludedAbsent        Boolean  @default(false)
+  provisionalMarks      Float?
+  provisionalKeyVersion Int?
+  questionBreakdown     Json?    // Summary of provisional vs revised changes
+  scoredAt              DateTime
+  updatedAt             DateTime @updatedAt
+
+  @@index([examId, userId])
+  @@index([examId, shiftId])
+}
+
+model Objection {
+  id            String   @id @default(uuid())
+  examId        String
+  shiftId       String
+  questionNo    Int
+  candidateId   String
+  applicationId String
+  reasonText    String
+  feeAmount     Int      @default(100)
+  paymentId     String?
+  paymentStatus String   @default("PENDING") // PENDING | PAID | REFUNDED
+  status        String   @default("PENDING_PAYMENT") // PENDING_PAYMENT | OPEN | UPHELD | REJECTED
+  expertNote    String?
+  resolvedBy    String?
+  resolvedAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([examId, shiftId, questionNo, candidateId])
+  @@index([examId, status])
+}
+
+model ResultRevision {
+  id                   String   @id @default(uuid())
+  examId               String
+  revision             Int
+  normalisationVersion Int
+  keySummary           String
+  reason               String
+  publishAt            DateTime
+  publishedAt          DateTime?
+  status               String   @default("SCHEDULED") // SCHEDULED | PUBLISHED
+  createdAt            DateTime @default(now())
+
+  meritEntries MeritEntry[]
+
+  @@unique([examId, revision])
+}
+
+model MeritEntry {
+  id              String         @id @default(uuid())
+  examId          String
+  revision        Int
+  resultRevision  ResultRevision @relation(fields: [examId, revision], references: [examId, revision])
+  applicationId   String
+  userId          String
+  shiftId         String
+  rank            Int
+  rawMarks        Float
+  normalisedMarks Float
+  wrongCount      Int
+  dob             String
+  previousMarks   Float?
+  previousRank    Int?
+  reason          String?
+  createdAt       DateTime       @default(now())
+
+  @@unique([examId, revision, applicationId])
+  @@index([examId, revision, rank])
+  @@index([userId, examId])
+}
+
+model ScoringAlert {
+  id           String   @id @default(uuid())
+  examId       String?
+  severity     String   // ERROR | WARN | INFO
+  type         String   // CORRUPT_SHEET | REVIEW_BACKLOG | ABSENT_SHEET_FLAGGED
+  message      String
+  metadata     Json
+  acknowledged Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([examId, acknowledged])
+}
+
+model OutboxEvent {
+  id          String    @id
+  eventType   String
+  version     Int
+  traceId     String
+  producer    String
+  aggregateId String
+  payload     Json
+  occurredAt  DateTime
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id
+  eventType   String
+  processedAt DateTime @default(now())
+}

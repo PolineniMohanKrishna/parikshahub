@@ -15,6 +15,8 @@
     "dev:admit-worker": "npm --workspace=@parikshahub/applications-service run worker",
     "dev:allocation": "npm --workspace=@parikshahub/allocation-service run dev",
     "dev:allocation-worker": "npm --workspace=@parikshahub/allocation-service run worker",
+    "dev:scoring": "npm --workspace=@parikshahub/scoring-service run dev",
+    "dev:scoring-worker": "npm --workspace=@parikshahub/scoring-service run worker",
     "dev:simulators": "npm --workspace=@parikshahub/simulators-service run dev",
     "dev:gateway": "npm --workspace=@parikshahub/gateway run dev",
     "dev:web": "npm --prefix apps/web run dev",

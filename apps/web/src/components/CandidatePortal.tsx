@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest, AuthUser } from '../api';
 import { District, Exam } from './AdminPortal';
+import { CandidateScoringTab } from './ScoringWorkspaces';
 
 interface PaymentRecord {
   id: string;
@@ -43,7 +44,7 @@ interface AdmitCardRecord {
   issuedAt?: string | null;
 }
 
-type CandidateTab = 'notifications' | 'apply' | 'applications' | 'admit-cards';
+type CandidateTab = 'notifications' | 'apply' | 'applications' | 'admit-cards' | 'results';
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -336,6 +337,16 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
           }}
         >
           Admit Cards &amp; QR ({admitCards.length})
+        </button>
+        <button
+          type="button"
+          className={`tab ${tab === 'results' ? 'active' : ''}`}
+          onClick={() => {
+            setTab('results');
+            setError(null);
+          }}
+        >
+          Objections &amp; Results
         </button>
       </div>
 
@@ -667,6 +678,9 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
             )}
           </div>
         </div>
+      )}
+      {tab === 'results' && (
+        <CandidateScoringTab token={token} applications={applications} exams={exams} />
       )}
     </div>
   );

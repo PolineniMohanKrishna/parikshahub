@@ -18,11 +18,13 @@ function withSchema(url: string, schema: string): string {
   return u.toString();
 }
 
-const env: NodeJS.ProcessEnv = {
-  ...process.env,
-  APPLICATIONS_DATABASE_URL: process.env.APPLICATIONS_DATABASE_URL || withSchema(baseUrl, 'applications'),
-  ALLOCATION_DATABASE_URL: process.env.ALLOCATION_DATABASE_URL || withSchema(baseUrl, 'allocation'),
-};
+const env: NodeJS.ProcessEnv = { ...process.env };
+for (const svc of services) {
+  const key = `${svc.replace(/-/g, '_').toUpperCase()}_DATABASE_URL`;
+  if (!env[key]) {
+    env[key] = withSchema(baseUrl, svc.replace(/-/g, '_'));
+  }
+}
 
 for (const svc of services) {
   console.log(`Generating Prisma client for ${svc}...`);

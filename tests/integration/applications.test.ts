@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres@localhost:5432/parikshahub';
 process.env.JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
+process.env.BROKER_NAMESPACE = 'itest_app_';
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';

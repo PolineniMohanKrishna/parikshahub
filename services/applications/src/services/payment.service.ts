@@ -1,5 +1,5 @@
 import {
-  buildDomainEvent,
+  writeOutboxEvent,
   EventTypes,
   now as clockNow,
   logInfo,
@@ -247,7 +247,8 @@ export class PaymentService {
           include: { user: true },
         });
 
-        const subEvt = buildDomainEvent(
+        await writeOutboxEvent(
+          tx,
           {
             eventType: EventTypes.APPLICATION_SUBMITTED,
             traceId,
@@ -272,21 +273,10 @@ export class PaymentService {
           },
           effectiveNow
         );
-        await tx.outboxEvent.create({
-          data: {
-            id: subEvt.eventId,
-            eventType: subEvt.eventType,
-            version: subEvt.version,
-            traceId: subEvt.traceId,
-            producer: subEvt.producer,
-            aggregateId: subEvt.aggregateId,
-            payload: subEvt.payload as any,
-            occurredAt: effectiveNow,
-          },
-        });
       }
 
-      const payEvt = buildDomainEvent(
+      await writeOutboxEvent(
+        tx,
         {
           eventType: EventTypes.PAYMENT_CONFIRMED,
           traceId,
@@ -306,18 +296,6 @@ export class PaymentService {
         },
         effectiveNow
       );
-      await tx.outboxEvent.create({
-        data: {
-          id: payEvt.eventId,
-          eventType: payEvt.eventType,
-          version: payEvt.version,
-          traceId: payEvt.traceId,
-          producer: payEvt.producer,
-          aggregateId: payEvt.aggregateId,
-          payload: payEvt.payload as any,
-          occurredAt: effectiveNow,
-        },
-      });
 
       return { idempotent: false as const, payment: updated };
     });

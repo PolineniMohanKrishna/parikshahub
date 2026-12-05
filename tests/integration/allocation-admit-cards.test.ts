@@ -2,6 +2,7 @@ import crypto from 'crypto';
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres@localhost:5432/parikshahub';
 process.env.JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 process.env.BROKER_LOCK_SECONDS = '1';
+process.env.BROKER_NAMESPACE = 'itest_alloc_';
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,13 +78,21 @@ describe('Allocation & Admit Cards (Scenarios 2, 3, 4, 5, 6 and Invariants 2, 3,
       await allocDb.candidateEligibility.deleteMany({ where: { examId: { in: examIds } } });
       await allocDb.allocationRun.deleteMany({ where: { examId: { in: examIds } } });
       await allocDb.shift.deleteMany({ where: { examId: { in: examIds } } });
+      await getInfraPool()
+        .query(`DELETE FROM broker.queue_jobs WHERE payload->>'examId' = ANY($1::text[])`, [examIds])
+        .catch(() => {});
     }
     await allocDb.centre.deleteMany({
       where: { OR: [{ id: { startsWith: '0CTR-' } }, { id: { startsWith: 'TCTR-' } }] },
     });
     await appDb.exam.deleteMany({ where: { title: examTitle } });
     await appDb.user.deleteMany({ where: { email: { startsWith: testPrefix } } });
-    await getInfraPool().query(`DELETE FROM broker.queue_jobs WHERE queue LIKE 'q.%'`).catch(() => {});
+    await getInfraPool()
+      .query(`DELETE FROM broker.queue_jobs WHERE queue LIKE 'itest_alloc_%'`)
+      .catch(() => {});
+    await getInfraPool()
+      .query(`DELETE FROM broker.event_deliveries WHERE consumer_group LIKE 'itest_alloc_%'`)
+      .catch(() => {});
   }
 
   before(async () => {

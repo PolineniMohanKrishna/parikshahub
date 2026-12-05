@@ -142,9 +142,20 @@ class PgBroker implements Broker {
     await this.initPromise;
   }
 
+  private ns(name: string): string {
+    const prefix = process.env.BROKER_NAMESPACE || '';
+    return prefix ? `${prefix}${name}` : name;
+  }
+
+  private stripNs(name: string): string {
+    const prefix = process.env.BROKER_NAMESPACE || '';
+    return prefix && name.startsWith(prefix) ? name.slice(prefix.length) : name;
+  }
+
   async enqueue<T>(queue: string, payload: T, options: EnqueueOptions = {}): Promise<string> {
     await this.ensureSchema();
     const jobId = generateId('job');
+    const namespacedQueue = this.ns(queue);
     const priorityVal = options.priority === 'high' ? 10 : 0;
     const availableAt = new Date(Date.now() + (options.delayMs || 0));
     const pool = getInfraPool();
@@ -153,7 +164,7 @@ class PgBroker implements Broker {
        VALUES ($1, $2, $3::jsonb, $4, 0, $5, $6, 'PENDING', $7)`,
       [
         jobId,
-        queue,
+        namespacedQueue,
         JSON.stringify(payload),
         priorityVal,
         options.maxAttempts ?? 5,
@@ -170,6 +181,7 @@ class PgBroker implements Broker {
     options: ConsumeOptions = {}
   ): Promise<{ stop: () => Promise<void> }> {
     await this.ensureSchema();
+    const namespacedQueue = this.ns(queue);
     const prefetch = options.prefetch ?? 5;
     const pollMs = options.pollMs ?? 120;
     const lockSeconds = Number(process.env.BROKER_LOCK_SECONDS || 30);
@@ -206,7 +218,7 @@ class PgBroker implements Broker {
            FROM picked
            WHERE q.id = picked.id
            RETURNING q.*`,
-          [queue, slots, String(lockSeconds)]
+          [namespacedQueue, slots, String(lockSeconds)]
         );
         await client.query('COMMIT');
         rows = res.rows;
@@ -281,11 +293,15 @@ class PgBroker implements Broker {
   async publishEvent(event: DomainEvent): Promise<void> {
     await this.ensureSchema();
     const pool = getInfraPool();
+    const prefix = process.env.BROKER_NAMESPACE || '';
     const subsRes = await pool.query(`SELECT DISTINCT consumer_group, pattern FROM broker.event_subscriptions`);
     const matchedGroups = new Set<string>();
     for (const row of subsRes.rows) {
+      const grp = String(row.consumer_group);
+      // Keep namespaced test consumers isolated from default dev/prod consumers
+      if (prefix ? !grp.startsWith(prefix) : grp.startsWith('itest_')) continue;
       if (matchPattern(row.pattern, event.eventType)) {
-        matchedGroups.add(row.consumer_group);
+        matchedGroups.add(grp);
       }
     }
     for (const group of matchedGroups) {
@@ -313,12 +329,13 @@ class PgBroker implements Broker {
     options: ConsumeOptions = {}
   ): Promise<{ stop: () => Promise<void> }> {
     await this.ensureSchema();
+    const namespacedGroup = this.ns(consumerGroup);
     const pool = getInfraPool();
     for (const pattern of patterns) {
       await pool.query(
         `INSERT INTO broker.event_subscriptions (consumer_group, pattern)
          VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [consumerGroup, pattern]
+        [namespacedGroup, pattern]
       );
     }
 
@@ -355,7 +372,7 @@ class PgBroker implements Broker {
            FROM picked
            WHERE e.id = picked.id
            RETURNING e.*`,
-          [consumerGroup, slots]
+          [namespacedGroup, slots]
         );
         await client.query('COMMIT');
         rows = res.rows;
@@ -420,16 +437,30 @@ class PgBroker implements Broker {
 
   async getStats(): Promise<QueueStats[]> {
     await this.ensureSchema();
-    const res = await getInfraPool().query(`
-      SELECT queue,
-             COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
-             COUNT(*) FILTER (WHERE status = 'PROCESSING')::int AS processing,
-             COUNT(*) FILTER (WHERE status = 'DLQ')::int AS dlq
-      FROM broker.queue_jobs
-      GROUP BY queue
-      ORDER BY queue
-    `);
-    return res.rows;
+    const prefix = process.env.BROKER_NAMESPACE || '';
+    const res = prefix
+      ? await getInfraPool().query(
+          `SELECT queue,
+                  COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
+                  COUNT(*) FILTER (WHERE status = 'PROCESSING')::int AS processing,
+                  COUNT(*) FILTER (WHERE status = 'DLQ')::int AS dlq
+           FROM broker.queue_jobs
+           WHERE queue LIKE $1
+           GROUP BY queue
+           ORDER BY queue`,
+          [`${prefix}%`]
+        )
+      : await getInfraPool().query(`
+          SELECT queue,
+                 COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
+                 COUNT(*) FILTER (WHERE status = 'PROCESSING')::int AS processing,
+                 COUNT(*) FILTER (WHERE status = 'DLQ')::int AS dlq
+          FROM broker.queue_jobs
+          WHERE queue NOT LIKE 'itest_%'
+          GROUP BY queue
+          ORDER BY queue
+        `);
+    return res.rows.map((r) => ({ ...r, queue: this.stripNs(r.queue) }));
   }
 
   async getDlqMessages(queue: string): Promise<unknown[]> {
@@ -439,7 +470,7 @@ class PgBroker implements Broker {
        FROM broker.queue_jobs
        WHERE queue = $1 AND status = 'DLQ'
        ORDER BY created_at DESC LIMIT 100`,
-      [queue]
+      [this.ns(queue)]
     );
     return res.rows;
   }

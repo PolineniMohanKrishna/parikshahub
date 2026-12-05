@@ -1,12 +1,14 @@
 import { hashPassword, SAPTAGIRI_DISTRICTS } from '@parikshahub/shared';
 import { getApplicationsDb } from '../services/applications/src/db';
 import { getAllocationDb } from '../services/allocation/src/db';
+import { getScoringDb } from '../services/scoring/src/db';
 
 const DEMO_PASSWORD = 'Password123!';
 
 async function main() {
   const appDb = getApplicationsDb();
   const allocDb = getAllocationDb();
+  const scoringDb = getScoringDb();
 
   const users = [
     {
@@ -136,6 +138,17 @@ async function main() {
         },
         update: {},
       });
+      await scoringDb.scoringShift.upsert({
+        where: { id },
+        create: {
+          id,
+          examId,
+          label: s.label,
+          day: s.day,
+          shiftOrder: s.shiftOrder,
+        },
+        update: {},
+      });
     }
   }
 
@@ -163,9 +176,21 @@ async function main() {
       },
       update: { photoKey: app.photoKey },
     });
+    await scoringDb.scoringCandidate.upsert({
+      where: { applicationId: app.id },
+      create: {
+        applicationId: app.id,
+        userId: app.userId,
+        examId: app.examId,
+        fullName: app.user.fullName,
+        dob: app.user.dob,
+      },
+      update: { dob: app.user.dob },
+    });
   }
 
   console.log('Seeded demo logins (Password123!), 3 exams, 30 centres, and 3 shifts per exam.');
+  await scoringDb.$disconnect();
   await allocDb.$disconnect();
   await appDb.$disconnect();
 }

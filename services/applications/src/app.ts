@@ -77,11 +77,14 @@ export async function startApplicationsService(portOverride?: number) {
 
         if (event.eventType === EventTypes.OBJECTION_UPHELD) {
           const payload = event.payload as { objectionId: string; paymentId?: string };
-          if (payload.paymentId || payload.objectionId) {
-            await paymentService.processIdempotentRefund(
-              payload.paymentId || payload.objectionId,
-              event.traceId
-            );
+          const ref = payload.paymentId || payload.objectionId;
+          if (ref) {
+            await paymentService.processIdempotentRefund(ref, event.traceId).catch((err) => {
+              if (err instanceof HttpError && err.statusCode === 404 && !payload.paymentId) {
+                return;
+              }
+              throw err;
+            });
           }
         } else if (event.eventType === EventTypes.CANDIDATE_ALLOCATED) {
           await admitCardService.handleSeatAssignment(
