@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("ALLOCATION_DATABASE_URL")
+}
+
+model Centre {
+  id                  String           @id
+  name                String
+  district            String
+  totalCapacity       Int
+  groundFloorCapacity Int
+  active              Boolean          @default(true)
+  cancelledAt         DateTime?
+  createdAt           DateTime         @default(now())
+  allocations         SeatAllocation[]
+}
+
+model Shift {
+  id          String           @id
+  examId      String
+  label       String
+  day         Int
+  shiftOrder  Int
+  createdAt   DateTime         @default(now())
+  allocations SeatAllocation[]
+}
+
+model CandidateEligibility {
+  applicationId    String   @id
+  userId           String
+  examId           String
+  fullName         String
+  districtPref1    String
+  districtPref2    String
+  districtPref3    String
+  needsGroundFloor Boolean  @default(false)
+  needsScribe      Boolean  @default(false)
+  photoKey         String
+  appliedAt        DateTime
+  eligible         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model SeatAllocation {
+  id                String   @id @default(uuid())
+  examId            String
+  applicationId     String   @unique
+  userId            String
+  centreId          String
+  shiftId           String
+  seatNumber        Int
+  isGroundFloor     Boolean  @default(false)
+  hasScribe         Boolean  @default(false)
+  allocationVersion Int      @default(1)
+  status            String   @default("ACTIVE")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  centre Centre @relation(fields: [centreId], references: [id])
+  shift  Shift  @relation(fields: [shiftId], references: [id])
+
+  @@unique([centreId, shiftId, seatNumber])
+  @@index([examId, centreId, shiftId])
+}
+
+model AllocationRun {
+  id             String   @id @default(uuid())
+  examId         String
+  status         String
+  totalAllocated Int      @default(0)
+  checksum       String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model OutboxEvent {
+  id          String    @id
+  eventType   String
+  version     Int       @default(1)
+  traceId     String
+  producer    String
+  aggregateId String
+  payload     Json
+  occurredAt  DateTime  @default(now())
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id
+  eventType   String
+  processedAt DateTime @default(now())
+}

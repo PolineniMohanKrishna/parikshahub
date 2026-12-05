@@ -172,6 +172,7 @@ class PgBroker implements Broker {
     await this.ensureSchema();
     const prefetch = options.prefetch ?? 5;
     const pollMs = options.pollMs ?? 120;
+    const lockSeconds = Number(process.env.BROKER_LOCK_SECONDS || 30);
     let active = true;
     let inFlight = 0;
 
@@ -184,6 +185,7 @@ class PgBroker implements Broker {
       let rows: any[] = [];
       try {
         await client.query('BEGIN');
+        // Claim PENDING jobs or expired PROCESSING leases (crashed workers) atomically via SKIP LOCKED
         const res = await client.query(
           `WITH picked AS (
              SELECT id FROM broker.queue_jobs
@@ -199,12 +201,12 @@ class PgBroker implements Broker {
            UPDATE broker.queue_jobs q
            SET status = 'PROCESSING',
                attempt = q.attempt + 1,
-               locked_until = NOW() + INTERVAL '30 seconds',
+               locked_until = NOW() + ($3 || ' seconds')::interval,
                updated_at = NOW()
            FROM picked
            WHERE q.id = picked.id
            RETURNING q.*`,
-          [queue, slots]
+          [queue, slots, String(lockSeconds)]
         );
         await client.query('COMMIT');
         rows = res.rows;
@@ -243,6 +245,7 @@ class PgBroker implements Broker {
               );
               logError('pg-broker', envelope.traceId, `Job ${row.id} moved to DLQ on ${queue}: ${msg}`);
             } else {
+              // Exponential retry backoff (200ms, 400ms, ..., capped at 10s) before releasing to another worker
               const backoffMs = Math.min(10000, 200 * Math.pow(2, envelope.attempt - 1));
               await pool.query(
                 `UPDATE broker.queue_jobs
@@ -332,6 +335,7 @@ class PgBroker implements Broker {
       let rows: any[] = [];
       try {
         await client.query('BEGIN');
+        // Claim PENDING jobs or expired PROCESSING leases (crashed workers) atomically via SKIP LOCKED
         const res = await client.query(
           `WITH picked AS (
              SELECT id FROM broker.event_deliveries

@@ -19,5 +19,11 @@ export const EventTypes = {
   APPLICATION_SUBMITTED: 'application.submitted',
   PAYMENT_CONFIRMED: 'payment.confirmed',
   CANDIDATE_PHOTO_UPDATED: 'candidate.photo_updated',
+  ALLOCATION_COMPLETED: 'allocation.completed',
+  CANDIDATE_ALLOCATED: 'allocation.candidate_assigned',
+  CANDIDATE_REALLOCATED: 'allocation.candidate_reallocated',
+  CENTRE_CANCELLED: 'allocation.centre_cancelled',
+  ADMIT_CARD_ISSUED: 'admit_card.issued',
+  ADMIT_CARD_INVALIDATED: 'admit_card.invalidated',
   OBJECTION_UPHELD: 'objection.upheld',
 } as const;

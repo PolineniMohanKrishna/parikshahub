@@ -23,11 +23,13 @@ export interface ServiceConfig {
   ports: {
     gateway: number;
     applications: number;
+    allocation: number;
     simulators: number;
   };
   urls: {
     gateway: string;
     applications: string;
+    allocation: string;
     simulators: string;
   };
 }
@@ -56,11 +58,13 @@ export function getConfig(): ServiceConfig {
     ports: {
       gateway: Number(process.env.GATEWAY_PORT || 4000),
       applications: Number(process.env.APPLICATIONS_PORT || 4001),
+      allocation: Number(process.env.ALLOCATION_PORT || 4002),
       simulators: Number(process.env.SIMULATORS_PORT || 4006),
     },
     urls: {
       gateway: process.env.GATEWAY_URL || 'http://localhost:4000',
       applications: process.env.APPLICATIONS_URL || 'http://localhost:4001',
+      allocation: process.env.ALLOCATION_URL || 'http://localhost:4002',
       simulators: process.env.SIMULATORS_URL || 'http://localhost:4006',
     },
   };

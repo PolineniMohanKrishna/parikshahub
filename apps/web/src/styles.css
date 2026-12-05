@@ -246,6 +246,11 @@ body {
   background: #cbd5e1;
 }
 
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}
+
 .error {
   background: #fef2f2;
   border: 1px solid #fca5a5;

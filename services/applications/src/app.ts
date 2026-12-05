@@ -13,8 +13,10 @@ import { createAuthRouter } from './routes/auth.routes';
 import { createExamRouter } from './routes/exam.routes';
 import { createApplicationRouter } from './routes/application.routes';
 import { createPaymentRouter } from './routes/payment.routes';
+import { createAdmitCardRouter } from './routes/admit-card.routes';
 import { HttpError } from './services/auth.service';
 import { PaymentService } from './services/payment.service';
+import { AdmitCardService, SeatAssignmentEventPayload } from './services/admit-card.service';
 
 const SERVICE_NAME = 'applications-service';
 
@@ -39,6 +41,7 @@ export function createApplicationsApp() {
   app.use('/exams', createExamRouter());
   app.use('/applications', createApplicationRouter());
   app.use('/payments', createPaymentRouter());
+  app.use('/admit-cards', createAdmitCardRouter());
 
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
@@ -58,19 +61,47 @@ export async function startApplicationsService(portOverride?: number) {
   const app = createApplicationsApp();
   const db = getApplicationsDb();
   const paymentService = new PaymentService();
+  const admitCardService = new AdmitCardService();
 
   const sub = await getBroker()
-    .subscribeEvents('applications-service', [EventTypes.OBJECTION_UPHELD], async (event) => {
-      const payload = event.payload as { objectionId: string; paymentId?: string };
-      const already = await db.processedEvent.findUnique({ where: { eventId: event.eventId } });
-      if (already) return;
-      if (payload.paymentId || payload.objectionId) {
-        await paymentService.processIdempotentRefund(payload.paymentId || payload.objectionId, event.traceId);
+    .subscribeEvents(
+      'applications-service',
+      [
+        EventTypes.OBJECTION_UPHELD,
+        EventTypes.CANDIDATE_ALLOCATED,
+        EventTypes.CANDIDATE_REALLOCATED,
+      ],
+      async (event) => {
+        const already = await db.processedEvent.findUnique({ where: { eventId: event.eventId } });
+        if (already) return;
+
+        if (event.eventType === EventTypes.OBJECTION_UPHELD) {
+          const payload = event.payload as { objectionId: string; paymentId?: string };
+          if (payload.paymentId || payload.objectionId) {
+            await paymentService.processIdempotentRefund(
+              payload.paymentId || payload.objectionId,
+              event.traceId
+            );
+          }
+        } else if (event.eventType === EventTypes.CANDIDATE_ALLOCATED) {
+          await admitCardService.handleSeatAssignment(
+            event.payload as SeatAssignmentEventPayload,
+            false,
+            event.traceId
+          );
+        } else if (event.eventType === EventTypes.CANDIDATE_REALLOCATED) {
+          await admitCardService.handleSeatAssignment(
+            event.payload as SeatAssignmentEventPayload,
+            true,
+            event.traceId
+          );
+        }
+
+        await db.processedEvent.create({
+          data: { eventId: event.eventId, eventType: event.eventType },
+        });
       }
-      await db.processedEvent.create({
-        data: { eventId: event.eventId, eventType: event.eventType },
-      });
-    })
+    )
     .catch((err) => {
       logError(SERVICE_NAME, 'startup', 'Event subscription deferred', err);
       return null;

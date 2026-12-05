@@ -24,6 +24,37 @@ export function buildDomainEvent(input: OutboxRecordInput, occurredAt?: Date): D
   };
 }
 
+export interface OutboxTransactionClient {
+  outboxEvent: {
+    create(args: any): Promise<any>;
+  };
+}
+
+/**
+ * Records a domain event inside the active database transaction so business state
+ * and outbox events always commit or roll back together.
+ */
+export async function writeOutboxEvent(
+  tx: OutboxTransactionClient,
+  input: OutboxRecordInput,
+  occurredAt?: Date
+): Promise<DomainEvent> {
+  const evt = buildDomainEvent(input, occurredAt);
+  await tx.outboxEvent.create({
+    data: {
+      id: evt.eventId,
+      eventType: evt.eventType,
+      version: evt.version,
+      traceId: evt.traceId,
+      producer: evt.producer,
+      aggregateId: evt.aggregateId,
+      payload: evt.payload as any,
+      occurredAt: new Date(evt.occurredAt),
+    },
+  });
+  return evt;
+}
+
 export interface OutboxPrismaDelegate {
   outboxEvent: {
     findMany(args: any): Promise<any[]>;
@@ -31,6 +62,10 @@ export interface OutboxPrismaDelegate {
   };
 }
 
+/**
+ * Transactional outbox relay: polls unpublished rows written inside DB transactions
+ * and forwards them to the broker, marking `publishedAt` so state and events never diverge on crash.
+ */
 export function startOutboxRelay(
   serviceName: string,
   prisma: OutboxPrismaDelegate,

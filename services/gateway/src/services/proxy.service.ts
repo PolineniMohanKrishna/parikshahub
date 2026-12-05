@@ -41,6 +41,7 @@ export async function checkUpstreamHealth() {
   const cfg = getConfig();
   const targets = [
     ['applications', cfg.urls.applications],
+    ['allocation', cfg.urls.allocation],
     ['simulators', cfg.urls.simulators],
   ] as const;
   const checks: Record<string, string> = {};

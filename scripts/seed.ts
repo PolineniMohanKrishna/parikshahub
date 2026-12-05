@@ -1,10 +1,12 @@
-import { hashPassword } from '@parikshahub/shared';
+import { hashPassword, SAPTAGIRI_DISTRICTS } from '@parikshahub/shared';
 import { getApplicationsDb } from '../services/applications/src/db';
+import { getAllocationDb } from '../services/allocation/src/db';
 
 const DEMO_PASSWORD = 'Password123!';
 
 async function main() {
-  const db = getApplicationsDb();
+  const appDb = getApplicationsDb();
+  const allocDb = getAllocationDb();
 
   const users = [
     {
@@ -61,7 +63,7 @@ async function main() {
   ];
 
   for (const u of users) {
-    await db.user.upsert({
+    await appDb.user.upsert({
       where: { email: u.email },
       create: {
         email: u.email,
@@ -83,21 +85,89 @@ async function main() {
     { title: 'Saptagiri Secretariat Assistant Exam 2026', feeAmount: 500 },
   ];
 
+  const examIds: string[] = [];
   for (const ex of defaultExams) {
-    const existingExam = await db.exam.findFirst({ where: { title: ex.title } });
-    if (!existingExam) {
-      await db.exam.create({
-        data: {
-          title: ex.title,
-          feeAmount: ex.feeAmount,
-          status: 'OPEN',
+    let exam = await appDb.exam.findFirst({ where: { title: ex.title } });
+    if (!exam) {
+      exam = await appDb.exam.create({
+        data: { title: ex.title, feeAmount: ex.feeAmount, status: 'OPEN' },
+      });
+    }
+    examIds.push(exam.id);
+  }
+
+  // Seed 30 centres across Saptagiri State (200-1200 seat range, >= 10% ground floor)
+  for (let i = 0; i < SAPTAGIRI_DISTRICTS.length; i++) {
+    const d = SAPTAGIRI_DISTRICTS[i];
+    const ctrId = `CTR-${d.code}-01`;
+    const capacity = 300 + (i % 5) * 150;
+    const gfCap = Math.floor(capacity * 0.2);
+    await allocDb.centre.upsert({
+      where: { id: ctrId },
+      create: {
+        id: ctrId,
+        name: `${d.name} Govt Polytechnic Centre`,
+        district: d.code,
+        totalCapacity: capacity,
+        groundFloorCapacity: gfCap,
+        active: true,
+      },
+      update: {},
+    });
+  }
+
+  // Seed 3 shifts over 2 days for each exam
+  const shiftTemplates = [
+    { suffix: 'S1', label: 'Day 1 - Morning Shift (09:30 AM)', day: 1, shiftOrder: 1 },
+    { suffix: 'S2', label: 'Day 1 - Afternoon Shift (02:30 PM)', day: 1, shiftOrder: 2 },
+    { suffix: 'S3', label: 'Day 2 - Morning Shift (09:30 AM)', day: 2, shiftOrder: 1 },
+  ];
+  for (const examId of examIds) {
+    for (const s of shiftTemplates) {
+      const id = `${examId}-${s.suffix}`;
+      await allocDb.shift.upsert({
+        where: { id },
+        create: {
+          id,
+          examId,
+          label: s.label,
+          day: s.day,
+          shiftOrder: s.shiftOrder,
         },
+        update: {},
       });
     }
   }
 
-  console.log('Seeded demo logins (password: Password123!) and 3 default exams.');
-  await db.$disconnect();
+  // Sync any already-submitted applications into allocation CandidateEligibility
+  const submittedApps = await appDb.application.findMany({
+    where: { status: { in: ['SUBMITTED', 'ALLOCATED'] } },
+    include: { user: true },
+  });
+  for (const app of submittedApps) {
+    await allocDb.candidateEligibility.upsert({
+      where: { applicationId: app.id },
+      create: {
+        applicationId: app.id,
+        userId: app.userId,
+        examId: app.examId,
+        fullName: app.user.fullName,
+        districtPref1: app.districtPref1,
+        districtPref2: app.districtPref2,
+        districtPref3: app.districtPref3,
+        needsGroundFloor: app.needsGroundFloor,
+        needsScribe: app.needsScribe,
+        photoKey: app.photoKey,
+        appliedAt: app.appliedAt,
+        eligible: true,
+      },
+      update: { photoKey: app.photoKey },
+    });
+  }
+
+  console.log('Seeded demo logins (Password123!), 3 exams, 30 centres, and 3 shifts per exam.');
+  await allocDb.$disconnect();
+  await appDb.$disconnect();
 }
 
 main().catch((err) => {

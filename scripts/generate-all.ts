@@ -21,6 +21,7 @@ function withSchema(url: string, schema: string): string {
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   APPLICATIONS_DATABASE_URL: process.env.APPLICATIONS_DATABASE_URL || withSchema(baseUrl, 'applications'),
+  ALLOCATION_DATABASE_URL: process.env.ALLOCATION_DATABASE_URL || withSchema(baseUrl, 'allocation'),
 };
 
 for (const svc of services) {

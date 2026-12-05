@@ -21,6 +21,7 @@ enum ApplicationStatus {
   DRAFT
   PENDING_PAYMENT
   SUBMITTED
+  ALLOCATED
 }
 
 enum PaymentPurpose {
@@ -34,6 +35,13 @@ enum PaymentStatus {
   FAILED
   REFUND_PENDING
   REFUNDED
+}
+
+enum AdmitCardStatus {
+  QUEUED
+  GENERATING
+  ISSUED
+  INVALIDATED
 }
 
 model User {
@@ -79,9 +87,10 @@ model Application {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
-  user     User      @relation(fields: [userId], references: [id])
-  exam     Exam      @relation(fields: [examId], references: [id])
-  payments Payment[]
+  user       User        @relation(fields: [userId], references: [id])
+  exam       Exam        @relation(fields: [examId], references: [id])
+  payments   Payment[]
+  admitCards AdmitCard[]
 
   @@unique([userId, examId])
 }
@@ -102,6 +111,35 @@ model Payment {
   updatedAt            DateTime       @updatedAt
 
   application Application? @relation(fields: [applicationId], references: [id])
+}
+
+model AdmitCard {
+  id                String          @id @default(uuid())
+  applicationId     String
+  userId            String
+  examId            String
+  version           Int
+  qrToken           String          @unique
+  centreId          String
+  centreName        String
+  district          String
+  shiftId           String
+  shiftLabel        String
+  seatNumber        Int
+  isGroundFloor     Boolean         @default(false)
+  hasScribe         Boolean         @default(false)
+  photoKey          String
+  pdfKey            String?
+  status            AdmitCardStatus @default(QUEUED)
+  invalidatedReason String?
+  issuedAt          DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id])
+
+  @@unique([applicationId, version])
+  @@index([userId, examId])
 }
 
 model OutboxEvent {

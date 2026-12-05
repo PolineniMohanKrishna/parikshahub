@@ -10,12 +10,33 @@ interface AuthResponse {
   user: AuthUser;
 }
 
+interface QrVerifyResult {
+  valid: boolean;
+  status: string;
+  reason?: string;
+  version?: number;
+  examId?: string;
+  centreName?: string;
+  district?: string;
+  shiftLabel?: string;
+  seatNumber?: number;
+  isGroundFloor?: boolean;
+  hasScribe?: boolean;
+  invalidatedReason?: string | null;
+  issuedAt?: string | null;
+}
+
 export function App() {
   const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loadingMe, setLoadingMe] = useState<boolean>(Boolean(token));
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [view, setView] = useState<'portal' | 'profile'>('portal');
+  const [view, setView] = useState<'portal' | 'profile' | 'verify-qr'>('portal');
+  const [publicQrMode, setPublicQrMode] = useState(false);
+  const [qrInput, setQrInput] = useState('');
+  const [qrResult, setQrResult] = useState<QrVerifyResult | null>(null);
+  const [qrError, setQrError] = useState<string | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastTraceId, setLastTraceId] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
@@ -82,6 +103,7 @@ export function App() {
     }
     sessionStorage.setItem(TOKEN_KEY, res.data.token);
     clearAuthForm();
+    setPublicQrMode(false);
     setView('portal');
     setToken(res.data.token);
     setUser(res.data.user);
@@ -112,6 +134,7 @@ export function App() {
     }
     sessionStorage.setItem(TOKEN_KEY, res.data.token);
     clearAuthForm();
+    setPublicQrMode(false);
     setView('portal');
     setToken(res.data.token);
     setUser(res.data.user);
@@ -129,8 +152,25 @@ export function App() {
     setUser(null);
     setError(null);
     setMode('login');
+    setPublicQrMode(false);
     setView('portal');
     setLastTraceId(traceId);
+  }
+
+  async function handlePublicVerifyQr(e: React.FormEvent) {
+    e.preventDefault();
+    setQrError(null);
+    setQrResult(null);
+    const trimmed = qrInput.trim();
+    if (!trimmed) return;
+    setQrLoading(true);
+    const res = await apiRequest<QrVerifyResult>(`/admit-cards/verify/${encodeURIComponent(trimmed)}`);
+    setQrLoading(false);
+    if (res.data) {
+      setQrResult(res.data);
+    } else if (res.error) {
+      setQrError(res.error);
+    }
   }
 
   return (
@@ -166,7 +206,7 @@ export function App() {
         </div>
       </header>
 
-      {user && (
+      {user ? (
         <nav className="nav-bar">
           <div className="nav-bar-inner">
             <button
@@ -182,10 +222,36 @@ export function App() {
             </button>
             <button
               type="button"
+              className={`nav-item ${view === 'verify-qr' ? 'active' : ''}`}
+              onClick={() => setView('verify-qr')}
+            >
+              Verify Admit Card QR
+            </button>
+            <button
+              type="button"
               className={`nav-item ${view === 'profile' ? 'active' : ''}`}
               onClick={() => setView('profile')}
             >
               My Account &amp; Session
+            </button>
+          </div>
+        </nav>
+      ) : (
+        <nav className="nav-bar">
+          <div className="nav-bar-inner">
+            <button
+              type="button"
+              className={`nav-item ${!publicQrMode ? 'active' : ''}`}
+              onClick={() => setPublicQrMode(false)}
+            >
+              Portal Sign In / Register
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${publicQrMode ? 'active' : ''}`}
+              onClick={() => setPublicQrMode(true)}
+            >
+              Verify Admit Card QR
             </button>
           </div>
         </nav>
@@ -194,6 +260,46 @@ export function App() {
       <main className="page">
         {loadingMe ? (
           <div className="card">Verifying active session...</div>
+        ) : (!user && publicQrMode) || (user && view === 'verify-qr') ? (
+          <div className="card">
+            <h2 className="card-title">Public Gate Admit Card QR Verification</h2>
+            <p className="subtitle" style={{ marginBottom: '14px' }}>
+              Unauthenticated gate check. Confirms whether a printed or digital admit card QR token is currently{' '}
+              <code>ISSUED</code> or <code>INVALIDATED</code> without exposing personal candidate details.
+            </p>
+            <form onSubmit={handlePublicVerifyQr} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                placeholder="Paste QR token (e.g. qr_...)"
+                value={qrInput}
+                onChange={(e) => setQrInput(e.target.value)}
+                style={{ flex: 1, minWidth: '260px', padding: '8px 10px', border: '1px solid #94a3b8', borderRadius: '4px' }}
+              />
+              <button className="btn" type="submit" disabled={qrLoading}>
+                {qrLoading ? 'Verifying...' : 'Verify QR Token'}
+              </button>
+            </form>
+            {qrError && <div className="error" style={{ marginTop: '12px' }}>{qrError}</div>}
+            {qrResult && (
+              <div style={{ marginTop: '14px', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '12px', background: '#f8fafc' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                  <span className={`badge ${qrResult.valid ? 'badge-ok' : 'badge-warn'}`}>
+                    {qrResult.valid ? 'VALID' : 'INVALID'} ({qrResult.status})
+                  </span>
+                  {qrResult.invalidatedReason && <span className="subtitle">Reason: {qrResult.invalidatedReason}</span>}
+                  {qrResult.reason && <span className="subtitle">Reason: {qrResult.reason}</span>}
+                </div>
+                {qrResult.centreName && (
+                  <div className="subtitle">
+                    <strong>Version:</strong> v{qrResult.version} · <strong>Centre:</strong> {qrResult.centreName} ({qrResult.district}) ·{' '}
+                    <strong>Shift:</strong> {qrResult.shiftLabel} · <strong>Seat:</strong> #{qrResult.seatNumber}
+                    {qrResult.isGroundFloor ? ' · Ground Floor' : ''}
+                    {qrResult.hasScribe ? ' · Scribe' : ''}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         ) : !user ? (
           <div className="grid-2">
             <div className="card">

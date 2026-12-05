@@ -26,7 +26,24 @@ interface Application {
   payments?: PaymentRecord[];
 }
 
-type CandidateTab = 'notifications' | 'apply' | 'applications';
+interface AdmitCardRecord {
+  id: string;
+  applicationId: string;
+  examId: string;
+  version: number;
+  qrToken: string;
+  centreName: string;
+  district: string;
+  shiftLabel: string;
+  seatNumber: number;
+  isGroundFloor: boolean;
+  hasScribe: boolean;
+  status: 'QUEUED' | 'GENERATING' | 'ISSUED' | 'INVALIDATED';
+  invalidatedReason?: string | null;
+  issuedAt?: string | null;
+}
+
+type CandidateTab = 'notifications' | 'apply' | 'applications' | 'admit-cards';
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -76,6 +93,7 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
   const [exams, setExams] = useState<Exam[]>([]);
   const [districts, setDistricts] = useState<District[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [admitCards, setAdmitCards] = useState<AdmitCardRecord[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -93,12 +111,14 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
   const applyFileRef = useRef<HTMLInputElement | null>(null);
 
   const districtMap = new Map(districts.map((d) => [d.code, `${d.name} (${d.code})`]));
+  const examMap = new Map(exams.map((e) => [e.id, e.title]));
 
   async function refresh() {
-    const [examRes, distRes, appRes] = await Promise.all([
+    const [examRes, distRes, appRes, cardRes] = await Promise.all([
       apiRequest<{ exams: Exam[] }>('/exams', { token }),
       apiRequest<{ districts: District[] }>('/exams/districts', { token }),
       apiRequest<{ applications: Application[] }>('/applications/mine', { token }),
+      apiRequest<{ admitCards: AdmitCardRecord[] }>('/admit-cards/mine', { token }),
     ]);
     if (examRes.data?.exams) {
       setExams(examRes.data.exams);
@@ -106,6 +126,7 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
     }
     if (distRes.data?.districts) setDistricts(distRes.data.districts);
     if (appRes.data?.applications) setApplications(appRes.data.applications);
+    if (cardRes.data?.admitCards) setAdmitCards(cardRes.data.admitCards);
   }
 
   useEffect(() => {
@@ -244,6 +265,25 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
     await refresh();
   }
 
+  async function handleDownloadPdf(cardId: string, version: number) {
+    setError(null);
+    const resp = await fetch(`/api/admit-cards/${cardId}/pdf`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (!resp.ok) {
+      const errJson = await resp.json().catch(() => ({}));
+      setError(errJson.error || `Cannot download PDF (${resp.status})`);
+      return;
+    }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `admit-card-v${version}.pdf`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   const appliedExamIds = new Set(applications.map((a) => a.examId));
   const availableExams = exams.filter((ex) => !appliedExamIds.has(ex.id));
 
@@ -255,7 +295,7 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
 
   return (
     <div>
-      <div className="tabs" style={{ maxWidth: '580px' }}>
+      <div className="tabs" style={{ maxWidth: '780px' }}>
         <button
           type="button"
           className={`tab ${tab === 'notifications' ? 'active' : ''}`}
@@ -285,6 +325,17 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
           }}
         >
           My Applications ({applications.length})
+        </button>
+        <button
+          type="button"
+          className={`tab ${tab === 'admit-cards' ? 'active' : ''}`}
+          onClick={() => {
+            setTab('admit-cards');
+            setError(null);
+            void refresh();
+          }}
+        >
+          Admit Cards &amp; QR ({admitCards.length})
         </button>
       </div>
 
@@ -563,6 +614,58 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {tab === 'admit-cards' && (
+        <div>
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+              <h2 className="card-title" style={{ margin: 0, borderBottom: 'none', paddingBottom: 0 }}>
+                My Admit Cards
+              </h2>
+              <button className="btn btn-secondary" type="button" onClick={() => void refresh()}>
+                Refresh Status
+              </button>
+            </div>
+            {admitCards.length === 0 ? (
+              <p className="subtitle">No admit cards generated yet. Once seat allocation runs, your card status will appear here.</p>
+            ) : (
+              admitCards.map((c) => (
+                <div
+                  key={c.id}
+                  style={{
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    padding: '12px',
+                    marginBottom: '10px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <strong>{examMap.get(c.examId) || c.examId} — Admit Card v{c.version}</strong>
+                    <span className={`badge ${c.status === 'ISSUED' ? 'badge-ok' : 'badge-warn'}`}>
+                      {c.status}{c.invalidatedReason ? ` (${c.invalidatedReason})` : ''}
+                    </span>
+                  </div>
+                  <div className="subtitle" style={{ marginTop: '6px' }}>
+                    Centre: {c.centreName} ({c.district}) · Shift: {c.shiftLabel} · Seat #{c.seatNumber}
+                    {c.isGroundFloor ? ' · Ground Floor' : ''}
+                    {c.hasScribe ? ' · Scribe' : ''}
+                  </div>
+                  <div className="subtitle" style={{ marginTop: '4px' }}>
+                    QR Token: <code>{c.qrToken}</code>
+                  </div>
+                  {c.status === 'ISSUED' && (
+                    <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button className="btn" type="button" onClick={() => void handleDownloadPdf(c.id, c.version)}>
+                        Download PDF
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
     </div>

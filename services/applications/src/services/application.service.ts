@@ -1,13 +1,17 @@
 import {
   getObjectStore,
-  buildDomainEvent,
+  writeOutboxEvent,
   EventTypes,
+  QueueNames,
+  getBroker,
   now as clockNow,
+  generateId,
   logInfo,
 } from '@parikshahub/shared';
 import { getApplicationsDb } from '../db';
 import { CreateApplicationDto, UpdatePhotoDto } from '../dto/application.dto';
 import { HttpError } from './auth.service';
+import { invalidateActiveAdmitCards } from './admit-card.service';
 
 const SERVICE_NAME = 'applications-service';
 
@@ -53,11 +57,12 @@ export class ApplicationService {
           status: initialStatus,
           appliedAt: effectiveNow,
         },
-        include: { exam: true, payments: true },
+        include: { exam: true, payments: true, admitCards: true },
       });
 
       if (dto.feeWaiver) {
-        const evt = buildDomainEvent(
+        await writeOutboxEvent(
+          tx,
           {
             eventType: EventTypes.APPLICATION_SUBMITTED,
             traceId,
@@ -82,18 +87,6 @@ export class ApplicationService {
           },
           effectiveNow
         );
-        await tx.outboxEvent.create({
-          data: {
-            id: evt.eventId,
-            eventType: evt.eventType,
-            version: evt.version,
-            traceId: evt.traceId,
-            producer: evt.producer,
-            aggregateId: evt.aggregateId,
-            payload: evt.payload as any,
-            occurredAt: effectiveNow,
-          },
-        });
       }
 
       return created;
@@ -109,7 +102,11 @@ export class ApplicationService {
   async listMine(userId: string) {
     return this.db.application.findMany({
       where: { userId },
-      include: { exam: true, payments: { orderBy: { createdAt: 'desc' } } },
+      include: {
+        exam: true,
+        payments: { orderBy: { createdAt: 'desc' } },
+        admitCards: { orderBy: { version: 'desc' } },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -121,6 +118,7 @@ export class ApplicationService {
         user: { select: { id: true, fullName: true, email: true, phone: true, dob: true } },
         exam: true,
         payments: true,
+        admitCards: { orderBy: { version: 'desc' } },
       },
     });
     if (!application) {
@@ -147,6 +145,7 @@ export class ApplicationService {
     return buf;
   }
 
+  // Scenario 5: photo update invalidates active admit card & enqueues high-priority regeneration
   async updatePhoto(
     id: string,
     requesterId: string,
@@ -167,14 +166,51 @@ export class ApplicationService {
     await getObjectStore().putObject(newPhotoKey, Buffer.from(dto.photoBase64, 'base64'), 'image/png');
     const effectiveNow = await clockNow();
 
-    const updated = await this.db.$transaction(async (tx) => {
+    const result = await this.db.$transaction(async (tx) => {
       const appRow = await tx.application.update({
         where: { id: application.id },
         data: { photoKey: newPhotoKey, photoVersion: nextPhotoVersion },
         include: { exam: true, payments: true },
       });
 
-      const evt = buildDomainEvent(
+      const activeCards = await invalidateActiveAdmitCards(tx, {
+        applicationId: application.id,
+        userId: application.userId,
+        reason: 'PHOTO_UPDATED',
+        traceId,
+        occurredAt: effectiveNow,
+      });
+
+      let reissuedCard = null;
+      if (activeCards.length > 0) {
+        const latest = activeCards[0];
+        const maxAgg = await tx.admitCard.aggregate({
+          where: { applicationId: application.id },
+          _max: { version: true },
+        });
+        reissuedCard = await tx.admitCard.create({
+          data: {
+            applicationId: application.id,
+            userId: application.userId,
+            examId: application.examId,
+            version: (maxAgg._max.version || latest.version) + 1,
+            qrToken: generateId('qr'),
+            centreId: latest.centreId,
+            centreName: latest.centreName,
+            district: latest.district,
+            shiftId: latest.shiftId,
+            shiftLabel: latest.shiftLabel,
+            seatNumber: latest.seatNumber,
+            isGroundFloor: latest.isGroundFloor,
+            hasScribe: latest.hasScribe,
+            photoKey: newPhotoKey,
+            status: 'QUEUED',
+          },
+        });
+      }
+
+      await writeOutboxEvent(
+        tx,
         {
           eventType: EventTypes.CANDIDATE_PHOTO_UPDATED,
           traceId,
@@ -190,26 +226,28 @@ export class ApplicationService {
         },
         effectiveNow
       );
-      await tx.outboxEvent.create({
-        data: {
-          id: evt.eventId,
-          eventType: evt.eventType,
-          version: evt.version,
-          traceId: evt.traceId,
-          producer: evt.producer,
-          aggregateId: evt.aggregateId,
-          payload: evt.payload as any,
-          occurredAt: effectiveNow,
-        },
-      });
 
-      return appRow;
+      return { appRow, reissuedCard };
     });
+
+    if (result.reissuedCard) {
+      await getBroker().enqueue(
+        QueueNames.ADMIT_CARD_PRIORITY,
+        {
+          admitCardId: result.reissuedCard.id,
+          applicationId: application.id,
+          userId: application.userId,
+          version: result.reissuedCard.version,
+        },
+        { priority: 'high', traceId }
+      );
+    }
 
     logInfo(SERVICE_NAME, traceId, 'Application photo updated', {
-      applicationId: updated.id,
+      applicationId: result.appRow.id,
       photoVersion: nextPhotoVersion,
+      reissuedCardId: result.reissuedCard?.id,
     });
-    return updated;
+    return { ...result.appRow, reissuedCard: result.reissuedCard };
   }
 }

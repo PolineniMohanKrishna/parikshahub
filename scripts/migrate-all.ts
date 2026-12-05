@@ -32,6 +32,7 @@ async function main() {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     APPLICATIONS_DATABASE_URL: process.env.APPLICATIONS_DATABASE_URL || withSchema(baseUrl, 'applications'),
+    ALLOCATION_DATABASE_URL: process.env.ALLOCATION_DATABASE_URL || withSchema(baseUrl, 'allocation'),
   };
 
   const mode = process.argv.includes('--dev') ? 'dev' : 'deploy';
