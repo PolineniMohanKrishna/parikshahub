@@ -5,10 +5,10 @@ import { Pool } from 'pg';
 import dotenv from 'dotenv';
 dotenv.config();
 
-const prismaRoot = path.resolve(process.cwd(), 'prisma');
+const servicesRoot = path.resolve(process.cwd(), 'services');
 const services = fs
-  .readdirSync(prismaRoot, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && fs.existsSync(path.join(prismaRoot, d.name, 'schema.prisma')))
+  .readdirSync(servicesRoot, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && fs.existsSync(path.join(servicesRoot, d.name, 'prisma', 'schema.prisma')))
   .map((d) => d.name);
 
 const baseUrl = process.env.DATABASE_URL || 'postgresql://postgres@localhost:5432/parikshahub';
@@ -38,8 +38,8 @@ async function main() {
   for (const svc of services) {
     console.log(`Running Prisma migrate (${mode}) for ${svc}...`);
     const cmd = mode === 'dev'
-      ? `npx prisma migrate dev --name init_${svc} --schema prisma/${svc}/schema.prisma`
-      : `npx prisma migrate deploy --schema prisma/${svc}/schema.prisma`;
+      ? `npx prisma migrate dev --name init_${svc} --schema services/${svc}/prisma/schema.prisma`
+      : `npx prisma migrate deploy --schema services/${svc}/prisma/schema.prisma`;
     execSync(cmd, { stdio: 'inherit', env });
   }
   console.log('Migrations complete for:', services.join(', '));

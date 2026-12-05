@@ -1,4 +1,4 @@
-import { PrismaClient } from '../../../generated/applications-client';
+import { PrismaClient } from '../generated/client';
 import { getConfig, schemaDbUrl } from '@parikshahub/shared';
 
 let prisma: PrismaClient | null = null;

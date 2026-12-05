@@ -4,10 +4,10 @@ import path from 'path';
 import dotenv from 'dotenv';
 dotenv.config();
 
-const prismaRoot = path.resolve(process.cwd(), 'prisma');
+const servicesRoot = path.resolve(process.cwd(), 'services');
 const services = fs
-  .readdirSync(prismaRoot, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && fs.existsSync(path.join(prismaRoot, d.name, 'schema.prisma')))
+  .readdirSync(servicesRoot, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && fs.existsSync(path.join(servicesRoot, d.name, 'prisma', 'schema.prisma')))
   .map((d) => d.name);
 
 const baseUrl = process.env.DATABASE_URL || 'postgresql://postgres@localhost:5432/parikshahub';
@@ -25,7 +25,7 @@ const env: NodeJS.ProcessEnv = {
 
 for (const svc of services) {
   console.log(`Generating Prisma client for ${svc}...`);
-  execSync(`npx prisma generate --schema prisma/${svc}/schema.prisma`, {
+  execSync(`npx prisma generate --schema services/${svc}/prisma/schema.prisma`, {
     stdio: 'inherit',
     env,
   });
