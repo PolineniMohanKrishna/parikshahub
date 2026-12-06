@@ -38,6 +38,8 @@ x-backend-depends: &backend-depends
     condition: service_completed_successfully
 
 services:
+ 
+  # 1. Stateful Infrastructure (PostgreSQL, RabbitMQ, Redis, MinIO S3)
   postgres:
     image: postgres:17-alpine
     environment:
@@ -87,6 +89,7 @@ services:
     volumes:
       - miniodata:/data
 
+  # 2. One-Shot Schema Migration & Demo Data Seed
   migrator:
     build:
       context: .
@@ -111,23 +114,7 @@ services:
         condition: service_completed_successfully
     restart: "no"
 
-  simulators:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
-    command: ["npx", "tsx", "services/simulators/src/index.ts"]
-    environment:
-      <<: *backend-env
-    ports:
-      - "4006:4006"
-    depends_on:
-      <<: *backend-depends
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4006/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 5s
-      retries: 8
-
+  # 3. Domain HTTP Services (5 Bounded Contexts + External Simulators)
   applications:
     build:
       context: .
@@ -144,16 +131,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 8
-
-  admit-worker:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
-    command: ["npx", "tsx", "services/applications/src/worker.ts"]
-    environment:
-      <<: *backend-env
-    depends_on:
-      <<: *backend-depends
 
   allocation:
     build:
@@ -172,16 +149,6 @@ services:
       timeout: 5s
       retries: 8
 
-  allocation-worker:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
-    command: ["npx", "tsx", "services/allocation/src/worker.ts"]
-    environment:
-      <<: *backend-env
-    depends_on:
-      <<: *backend-depends
-
   scoring:
     build:
       context: .
@@ -198,16 +165,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 8
-
-  scoring-worker:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
-    command: ["npx", "tsx", "services/scoring/src/worker.ts"]
-    environment:
-      <<: *backend-env
-    depends_on:
-      <<: *backend-depends
 
   notifications:
     build:
@@ -226,16 +183,6 @@ services:
       timeout: 5s
       retries: 8
 
-  notifications-worker:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
-    command: ["npx", "tsx", "services/notifications/src/worker.ts"]
-    environment:
-      <<: *backend-env
-    depends_on:
-      <<: *backend-depends
-
   read-model:
     build:
       context: .
@@ -253,6 +200,65 @@ services:
       timeout: 5s
       retries: 8
 
+  simulators:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/simulators/src/index.ts"]
+    environment:
+      <<: *backend-env
+    ports:
+      - "4006:4006"
+    depends_on:
+      <<: *backend-depends
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4006/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  # 4. Asynchronous Queue Workers (Independently Scalable)
+  admit-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/applications/src/worker.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      <<: *backend-depends
+
+  allocation-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/allocation/src/worker.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      <<: *backend-depends
+
+  scoring-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/scoring/src/worker.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      <<: *backend-depends
+
+  notifications-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/notifications/src/worker.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      <<: *backend-depends
+
+  # 5. Edge API Gateway & React SPA
   gateway:
     build:
       context: .
