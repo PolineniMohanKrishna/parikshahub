@@ -374,10 +374,12 @@ export function CandidateScoringTab({
   token,
   applications,
   exams,
+  section = 'both',
 }: {
   token: string;
   applications: Array<{ id: string; examId: string; status: string; exam?: { title: string } }>;
   exams: Exam[];
+  section?: 'results' | 'objections' | 'both';
 }) {
   const [results, setResults] = useState<any[]>([]);
   const [objections, setObjections] = useState<any[]>([]);
@@ -476,69 +478,101 @@ export function CandidateScoringTab({
       {err && <div className="error">{err}</div>}
       {msg && <div className="success">{msg}</div>}
 
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 className="card-title" style={{ margin: 0, border: 'none' }}>
-            My Results &amp; Score Traceability
-          </h2>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refresh()}>
-            Refresh
-          </button>
-        </div>
-        {results.length === 0 ? (
-          <p className="subtitle" style={{ marginTop: '10px' }}>
-            No scored answer sheets available yet.
-          </p>
-        ) : (
-          results.map((r) => (
-            <div key={r.examId} style={{ border: '1px solid #cbd5e1', borderRadius: '6px', padding: '12px', marginTop: '12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                <strong>{examMap.get(r.examId) || r.examId}</strong>
-                <span className={`badge ${r.published ? 'badge-ok' : 'badge-warn'}`}>
-                  {r.published ? `PUBLISHED · Rev ${r.revision}` : 'EMBARGOED'}
-                </span>
-              </div>
-              {!r.published ? (
-                <p className="subtitle" style={{ marginTop: '6px' }}>{r.message}</p>
-              ) : (
-                <div style={{ marginTop: '8px' }}>
-                  <div className="meta-row">
-                    <div className="meta-item">
-                      <div className="meta-label">Merit Rank</div>
-                      <div className="meta-value">{r.rank ? `#${r.rank}` : 'Excluded (Absent)'}</div>
-                    </div>
-                    <div className="meta-item">
-                      <div className="meta-label">Normalised Marks</div>
-                      <div className="meta-value">{r.normalisedMarks}</div>
-                    </div>
-                    <div className="meta-item">
-                      <div className="meta-label">Final Raw / Provisional</div>
-                      <div className="meta-value">
-                        {r.rawMarks} / {r.provisionalMarks ?? r.rawMarks}
+      {(section === 'results' || section === 'both') && (
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <h2 className="card-title" style={{ margin: 0, border: 'none', paddingBottom: 0 }}>
+                My Examination Results
+              </h2>
+              <p className="subtitle" style={{ fontSize: '0.82rem', marginTop: '2px' }}>
+                Official normalised merit scores, rank, and revision audit trail.
+              </p>
+            </div>
+            <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refresh()}>
+              Refresh
+            </button>
+          </div>
+          {results.length === 0 ? (
+            <p className="subtitle" style={{ marginTop: '12px' }}>
+              No published results available yet. Check back after final answer key publication.
+            </p>
+          ) : (
+            results.map((r) => (
+              <div
+                key={r.examId}
+                style={{
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '16px',
+                  marginTop: '14px',
+                  background: '#ffffff',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <strong style={{ fontSize: '1.02rem', color: '#0f2942' }}>{examMap.get(r.examId) || r.examId}</strong>
+                  <span className={`badge ${r.published ? 'badge-ok' : 'badge-warn'}`}>
+                    {r.published ? `Result Published · Rev ${r.revision}` : 'Embargoed Until Release'}
+                  </span>
+                </div>
+                {!r.published ? (
+                  <p className="subtitle" style={{ marginTop: '8px' }}>{r.message}</p>
+                ) : (
+                  <div style={{ marginTop: '12px' }}>
+                    <div className="meta-row">
+                      <div className="meta-item">
+                        <div className="meta-label">Merit Rank</div>
+                        <div className="meta-value" style={{ fontSize: '1.2rem', color: '#0f2942' }}>
+                          {r.rank ? `#${r.rank}` : 'Excluded (Absent)'}
+                        </div>
+                        <div className="subtitle" style={{ fontSize: '0.75rem' }}>Statewide position</div>
+                      </div>
+                      <div className="meta-item">
+                        <div className="meta-label">Normalised Score</div>
+                        <div className="meta-value" style={{ fontSize: '1.2rem', color: '#0f2942' }}>
+                          {r.normalisedMarks}
+                        </div>
+                        <div className="subtitle" style={{ fontSize: '0.75rem' }}>Cross-shift adjusted marks</div>
+                      </div>
+                      <div className="meta-item">
+                        <div className="meta-label">Raw Score (Provisional → Final)</div>
+                        <div className="meta-value" style={{ fontSize: '1.2rem', color: '#0f2942' }}>
+                          {r.provisionalMarks ?? r.rawMarks} → {r.rawMarks}
+                        </div>
+                        <div className="subtitle" style={{ fontSize: '0.75rem' }}>Before &amp; after final key</div>
                       </div>
                     </div>
-                  </div>
-                  <div className="subtitle" style={{ marginTop: '6px' }}>
-                    <strong>Traceability:</strong> Sheet <code>{r.traceability.imageKey}</code> · Key v{r.traceability.keyVersion} ·
-                    Norm v{r.traceability.normalisationVersion}
-                  </div>
-                  {r.revisionHistory?.length > 1 && (
-                    <div className="subtitle" style={{ marginTop: '6px' }}>
-                      <strong>Revision History:</strong>{' '}
-                      {r.revisionHistory
-                        .map((h: any) => `Rev ${h.revision}: ${h.normalisedMarks} (#${h.rank}) — ${h.reason}`)
-                        .join(' | ')}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))
-        )}
-      </div>
 
-      <div className="card">
-        <h2 className="card-title">Answer Key Objections (₹100, Refunded If Upheld)</h2>
+                    {r.revisionHistory?.length > 1 && (
+                      <div style={{ marginTop: '12px', padding: '10px 12px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                        <div style={{ fontSize: '0.76rem', fontWeight: 700, textTransform: 'uppercase', color: '#475569', marginBottom: '6px' }}>
+                          Score Revisions
+                        </div>
+                        {r.revisionHistory.map((h: any) => (
+                          <div key={h.revision} className="subtitle" style={{ fontSize: '0.84rem', marginBottom: '3px' }}>
+                            <strong>Rev {h.revision}:</strong> {h.normalisedMarks} marks (Rank #{h.rank}) — {h.reason}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="subtitle" style={{ marginTop: '10px', fontSize: '0.82rem', color: '#64748b' }}>
+                      Verified against OMR Sheet · Answer Key v{r.traceability.keyVersion} · Normalisation v{r.traceability.normalisationVersion}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {(section === 'objections' || section === 'both') && (
+        <div className="card">
+          <h2 className="card-title" style={{ marginBottom: '6px' }}>Challenge an Answer Key Question</h2>
+          <p className="subtitle" style={{ marginBottom: '14px' }}>
+            Submit a formal objection for ₹100 per question. If upheld by a Subject Expert, your ₹100 fee is refunded automatically once.
+          </p>
         <form onSubmit={handleFileObjection} style={{ marginBottom: '14px' }}>
           <div className="meta-row">
             <div className="field">
@@ -546,7 +580,7 @@ export function CandidateScoringTab({
               <select value={appId} onChange={(e) => setAppId(e.target.value)}>
                 {applications.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.exam?.title || a.examId} ({a.id.slice(0, 8)})
+                    {a.exam?.title || 'Recruitment Examination'}
                   </option>
                 ))}
               </select>
@@ -596,18 +630,22 @@ export function CandidateScoringTab({
               </tr>
             </thead>
             <tbody>
-              {objections.map((o) => (
-                <tr key={o.id}>
-                  <td>Q{o.questionNo} ({o.shiftId})</td>
-                  <td><span className="badge">{o.status}</span></td>
-                  <td><span className={`badge ${o.paymentStatus === 'REFUNDED' ? 'badge-ok' : ''}`}>{o.paymentStatus}</span></td>
-                  <td>{o.expertNote || o.reasonText}</td>
-                </tr>
-              ))}
+              {objections.map((o) => {
+                const shiftName = shifts.find((s) => s.id === o.shiftId)?.label || 'Exam Shift';
+                return (
+                  <tr key={o.id}>
+                    <td>Q{o.questionNo} · {shiftName}</td>
+                    <td><span className="badge">{o.status}</span></td>
+                    <td><span className={`badge ${o.paymentStatus === 'REFUNDED' ? 'badge-ok' : ''}`}>{o.paymentStatus}</span></td>
+                    <td>{o.expertNote || o.reasonText}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
       </div>
+      )}
     </div>
   );
 }

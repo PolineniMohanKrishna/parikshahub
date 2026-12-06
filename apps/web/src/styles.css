@@ -201,8 +201,8 @@ textarea:focus {
 }
 
 .tab {
-  flex: 1 1 auto;
-  padding: 10px 14px;
+  flex: 0 1 auto;
+  padding: 9px 15px;
   border: 1px solid #dbe3ee;
   background: #ffffff;
   border-radius: 7px;

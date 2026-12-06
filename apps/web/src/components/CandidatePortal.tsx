@@ -45,7 +45,7 @@ interface AdmitCardRecord {
   issuedAt?: string | null;
 }
 
-type CandidateTab = 'notifications' | 'apply' | 'applications' | 'admit-cards' | 'results';
+type CandidateTab = 'notifications' | 'apply' | 'applications' | 'admit-cards' | 'results' | 'objections';
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -316,7 +316,7 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
 
   return (
     <div>
-      <div className="tabs" style={{ maxWidth: '780px' }}>
+      <div className="tabs" style={{ marginBottom: '18px' }}>
         <button
           type="button"
           className={`tab ${tab === 'notifications' ? 'active' : ''}`}
@@ -325,7 +325,7 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
             setError(null);
           }}
         >
-          Active Examinations ({exams.length})
+          Exams ({exams.length})
         </button>
         <button
           type="button"
@@ -356,7 +356,7 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
             void refresh();
           }}
         >
-          Admit Cards &amp; QR ({admitCards.length})
+          Admit Cards ({admitCards.length})
         </button>
         <button
           type="button"
@@ -366,7 +366,17 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
             setError(null);
           }}
         >
-          Objections &amp; Results
+          Results
+        </button>
+        <button
+          type="button"
+          className={`tab ${tab === 'objections' ? 'active' : ''}`}
+          onClick={() => {
+            setTab('objections');
+            setError(null);
+          }}
+        >
+          Objections
         </button>
       </div>
 
@@ -590,7 +600,7 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
                     </span>
                   </div>
                   <div className="subtitle" style={{ marginTop: '6px' }}>
-                    Application ID: <code>{a.id}</code>
+                    Reference: <strong>#{a.id.slice(0, 8).toUpperCase()}</strong>
                   </div>
                   <div className="subtitle" style={{ marginTop: '4px' }}>
                     <strong>Preferences:</strong>{' '}
@@ -622,7 +632,7 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
                       )}
                       {a.payments?.[0]?.status === 'PAID' && (
                         <span className="badge badge-ok">
-                          Fee Paid ({a.payments[0].gatewayPaymentId})
+                          Fee Paid · Verified
                         </span>
                       )}
                     </div>
@@ -683,8 +693,18 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
                     {c.isGroundFloor ? ' · Ground Floor' : ''}
                     {c.hasScribe ? ' · Scribe' : ''}
                   </div>
-                  <div className="subtitle" style={{ marginTop: '4px' }}>
-                    QR Token: <code>{c.qrToken}</code>
+                  <div className="subtitle" style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span>QR Pass: <code>{c.qrToken.slice(0, 14)}…</code></span>
+                    <button
+                      type="button"
+                      className="demo-pill"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(c.qrToken);
+                        setMessage('Admit card QR token copied to clipboard.');
+                      }}
+                    >
+                      Copy Full QR Token
+                    </button>
                   </div>
                   {c.status === 'ISSUED' && (
                     <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -701,9 +721,12 @@ export function CandidatePortal({ user, token }: { user: AuthUser; token: string
       )}
       {tab === 'results' && (
         <div style={{ display: 'grid', gap: '16px' }}>
-          <CandidateScoringTab token={token} applications={applications} exams={exams} />
+          <CandidateScoringTab section="results" token={token} applications={applications} exams={exams} />
           <CandidateNotificationsPanel token={token} />
         </div>
+      )}
+      {tab === 'objections' && (
+        <CandidateScoringTab section="objections" token={token} applications={applications} exams={exams} />
       )}
     </div>
   );
