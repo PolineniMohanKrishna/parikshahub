@@ -28,6 +28,30 @@ interface QrVerifyResult {
   issuedAt?: string | null;
 }
 
+interface PublicExamSummary {
+  id: string;
+  title: string;
+  feeAmount: number;
+}
+
+const DEMO_ACCOUNTS: Array<{ label: string; email: string }> = [
+  { label: 'Candidate', email: 'candidate@pariksha.gov' },
+  { label: 'Admin', email: 'admin@pariksha.gov' },
+  { label: 'Hub', email: 'hub01@pariksha.gov' },
+  { label: 'Reviewer', email: 'reviewer@pariksha.gov' },
+  { label: 'Expert', email: 'expert@pariksha.gov' },
+  { label: 'Department', email: 'dept.pwd@pariksha.gov' },
+];
+
+function getInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || 'U';
+}
+
 export function App() {
   const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -35,6 +59,7 @@ export function App() {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [view, setView] = useState<'portal' | 'profile' | 'verify-qr'>('portal');
   const [publicQrMode, setPublicQrMode] = useState(false);
+  const [publicExams, setPublicExams] = useState<PublicExamSummary[]>([]);
   const [qrInput, setQrInput] = useState('');
   const [qrResult, setQrResult] = useState<QrVerifyResult | null>(null);
   const [qrError, setQrError] = useState<string | null>(null);
@@ -63,6 +88,12 @@ export function App() {
     setDepartmentId('');
     setHubId('');
   }
+
+  useEffect(() => {
+    apiRequest<{ exams: PublicExamSummary[] }>('/exams').then((res) => {
+      if (res.data?.exams) setPublicExams(res.data.exams);
+    });
+  }, []);
 
   useEffect(() => {
     if (!token) {
@@ -234,7 +265,7 @@ export function App() {
               className={`nav-item ${view === 'profile' ? 'active' : ''}`}
               onClick={() => setView('profile')}
             >
-              My Account &amp; Session
+              My Account
             </button>
           </div>
         </nav>
@@ -303,217 +334,310 @@ export function App() {
             )}
           </div>
         ) : !user ? (
-          <div className="grid-2">
-            <div className="card">
-              <h2 className="card-title">Important Instructions for Applicants</h2>
-              <ul className="notice-list">
-                <li>
-                  <strong>One Application Per Examination:</strong> Candidates may submit one application
-                  per notified recruitment examination using their registered email.
-                </li>
-                <li>
-                  <strong>District Preferences:</strong> Select 3 distinct districts across the 30 districts
-                  of Saptagiri State in priority order.
-                </li>
-                <li>
-                  <strong>Accessibility Support:</strong> Ground-floor seating and scribe assistance
-                  must be declared during application submission.
-                </li>
-                <li>
-                  <strong>Examination Fee:</strong> ₹500 per application (full fee waiver available for
-                  eligible applicants).
-                </li>
-                <li>
-                  <strong>Photograph:</strong> Upload a clear recent passport photograph. Updating your
-                  photograph later automatically supersedes older admit cards.
-                </li>
-              </ul>
-            </div>
+          <>
+            <section className="hero-banner">
+              <span className="hero-eyebrow">Official Recruitment Cycle 2026</span>
+              <h2 className="hero-title">Saptagiri Direct Recruitment &amp; Examination Portal</h2>
+              <p className="hero-desc">
+                Unified candidate application, fee settlement, deterministic district-centre allocation,
+                tamper-evident QR admit cards, and transparent normalised merit results.
+              </p>
+              <div className="hero-stats">
+                <span className="hero-stat-pill">{publicExams.length || 3} Open Examinations</span>
+                <span className="hero-stat-pill">30 Notified Districts</span>
+                <span className="hero-stat-pill">3 Shifts · 2 Examination Days</span>
+                <span className="hero-stat-pill">Verified Gate QR &amp; Audit Results</span>
+              </div>
+            </section>
 
-            <div className="card">
-              <div className="tabs">
-                <button
-                  type="button"
-                  className={`tab ${mode === 'login' ? 'active' : ''}`}
-                  onClick={() => {
-                    setMode('login');
-                    setError(null);
-                    clearAuthForm();
-                  }}
-                >
-                  Portal Sign In
-                </button>
-                <button
-                  type="button"
-                  className={`tab ${mode === 'register' ? 'active' : ''}`}
-                  onClick={() => {
-                    setMode('register');
-                    setError(null);
-                    clearAuthForm();
-                  }}
-                >
-                  New Registration
-                </button>
+            <div className="grid-2">
+              <div style={{ display: 'grid', gap: '16px' }}>
+                <div className="card" style={{ marginBottom: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                    <h2 className="card-title" style={{ margin: 0, border: 'none', paddingBottom: 0 }}>
+                      Active Recruitment Notifications
+                    </h2>
+                    <span className="badge badge-ok">LIVE</span>
+                  </div>
+                  {publicExams.length === 0 ? (
+                    <p className="subtitle">Sign in or register to view notified recruitment examinations.</p>
+                  ) : (
+                    publicExams.map((ex) => (
+                      <div key={ex.id} className="exam-item">
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: '0.93rem', color: '#0f172a' }}>{ex.title}</div>
+                          <div className="subtitle" style={{ fontSize: '0.8rem' }}>
+                            Exam Fee: ₹{ex.feeAmount} (waiver available for eligible applicants)
+                          </div>
+                        </div>
+                        <span className="badge">OPEN</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="card" style={{ marginBottom: 0 }}>
+                  <h2 className="card-title">Examination Process &amp; Guidelines</h2>
+                  <div className="step-list">
+                    <div className="step-row">
+                      <span className="step-num">1</span>
+                      <div>
+                        <strong style={{ fontSize: '0.9rem' }}>Apply &amp; Pay Securely</strong>
+                        <div className="subtitle" style={{ fontSize: '0.83rem' }}>
+                          Select 3 distinct district preferences, declare ground-floor/scribe needs, and upload a recent photograph.
+                        </div>
+                      </div>
+                    </div>
+                    <div className="step-row">
+                      <span className="step-num">2</span>
+                      <div>
+                        <strong style={{ fontSize: '0.9rem' }}>Download QR Admit Card</strong>
+                        <div className="subtitle" style={{ fontSize: '0.83rem' }}>
+                          Receive deterministic centre &amp; shift seating. Updating your photo automatically prioritises a new card.
+                        </div>
+                      </div>
+                    </div>
+                    <div className="step-row">
+                      <span className="step-num">3</span>
+                      <div>
+                        <strong style={{ fontSize: '0.9rem' }}>Provisional Keys, Objections &amp; Merit</strong>
+                        <div className="subtitle" style={{ fontSize: '0.83rem' }}>
+                          Challenge questions (₹100, automatically refunded once if upheld) and track normalised merit revisions.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {error && <div className="error">{error}</div>}
-
-              {mode === 'login' ? (
-                <form onSubmit={handleLogin}>
-                  <div className="field">
-                    <label htmlFor="login-email">Registered Email</label>
-                    <input
-                      id="login-email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="candidate@pariksha.gov"
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="login-password">Password</label>
-                    <input
-                      id="login-password"
-                      type="password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                  </div>
-                  <button className="btn" type="submit" disabled={submitting} style={{ width: '100%' }}>
-                    {submitting ? 'Signing in...' : 'Sign in'}
+              <div className="card">
+                <div className="tabs">
+                  <button
+                    type="button"
+                    className={`tab ${mode === 'login' ? 'active' : ''}`}
+                    onClick={() => {
+                      setMode('login');
+                      setError(null);
+                      clearAuthForm();
+                    }}
+                  >
+                    Portal Sign In
                   </button>
-                </form>
-              ) : (
-                <form onSubmit={handleRegister}>
-                  <div className="field">
-                    <label htmlFor="reg-name">Full Name (as per official ID)</label>
-                    <input
-                      id="reg-name"
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Asha Devi"
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="reg-email">Email Address</label>
-                    <input
-                      id="reg-email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="asha@example.com"
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="reg-password">Password (min 6 characters)</label>
-                    <input
-                      id="reg-password"
-                      type="password"
-                      minLength={6}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                  </div>
-                  <div className="meta-row" style={{ marginBottom: '0' }}>
-                    <div className="field">
-                      <label htmlFor="reg-phone">Mobile Number</label>
-                      <input
-                        id="reg-phone"
-                        type="text"
-                        minLength={8}
-                        required
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="9876543210"
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="reg-dob">Date of Birth</label>
-                      <input
-                        id="reg-dob"
-                        type="date"
-                        required
-                        value={dob}
-                        onChange={(e) => setDob(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="field">
-                    <label htmlFor="reg-role">Portal Role</label>
-                    <select
-                      id="reg-role"
-                      value={role}
-                      onChange={(e) => setRole(e.target.value as UserRole)}
-                    >
-                      <option value="CANDIDATE">Candidate</option>
-                      <option value="ADMIN">Admin / Controller</option>
-                      <option value="SUBJECT_EXPERT">Subject Expert</option>
-                      <option value="REVIEWER">Human Reviewer</option>
-                      <option value="DEPARTMENT">Recruiting Department</option>
-                      <option value="HUB">Scanning Hub</option>
-                    </select>
-                  </div>
-                  {role === 'DEPARTMENT' && (
-                    <div className="field">
-                      <label htmlFor="reg-dept">Department ID</label>
-                      <input
-                        id="reg-dept"
-                        type="text"
-                        value={departmentId}
-                        onChange={(e) => setDepartmentId(e.target.value)}
-                        placeholder="DEPT-PWD"
-                      />
-                    </div>
-                  )}
-                  {role === 'HUB' && (
-                    <div className="field">
-                      <label htmlFor="reg-hub">Hub ID</label>
-                      <input
-                        id="reg-hub"
-                        type="text"
-                        value={hubId}
-                        onChange={(e) => setHubId(e.target.value)}
-                        placeholder="HUB-01"
-                      />
-                    </div>
-                  )}
-                  <button className="btn" type="submit" disabled={submitting} style={{ width: '100%' }}>
-                    {submitting ? 'Registering...' : 'Complete Registration'}
+                  <button
+                    type="button"
+                    className={`tab ${mode === 'register' ? 'active' : ''}`}
+                    onClick={() => {
+                      setMode('register');
+                      setError(null);
+                      clearAuthForm();
+                    }}
+                  >
+                    New Registration
                   </button>
-                </form>
-              )}
+                </div>
 
-              {lastTraceId && <div className="trace-note">traceId: {lastTraceId}</div>}
+                {error && <div className="error">{error}</div>}
+
+                {mode === 'login' ? (
+                  <>
+                    <form onSubmit={handleLogin}>
+                      <div className="field">
+                        <label htmlFor="login-email">Registered Email</label>
+                        <input
+                          id="login-email"
+                          type="email"
+                          required
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="candidate@pariksha.gov"
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="login-password">Password</label>
+                        <input
+                          id="login-password"
+                          type="password"
+                          required
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Enter your password"
+                        />
+                      </div>
+                      <button className="btn" type="submit" disabled={submitting} style={{ width: '100%' }}>
+                        {submitting ? 'Signing in...' : 'Sign In to Portal'}
+                      </button>
+                    </form>
+
+                    <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid #e2e8f0' }}>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
+                        Quick Fill Demo Accounts
+                      </div>
+                      <div className="demo-pills">
+                        {DEMO_ACCOUNTS.map((acc) => (
+                          <button
+                            key={acc.email}
+                            type="button"
+                            className="demo-pill"
+                            onClick={() => {
+                              setEmail(acc.email);
+                              setPassword('Password123!');
+                              setError(null);
+                            }}
+                          >
+                            {acc.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <form onSubmit={handleRegister}>
+                    <div className="field">
+                      <label htmlFor="reg-name">Full Name (as per official ID)</label>
+                      <input
+                        id="reg-name"
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Asha Devi"
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="reg-email">Email Address</label>
+                      <input
+                        id="reg-email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="asha@example.com"
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="reg-password">Password (min 6 characters)</label>
+                      <input
+                        id="reg-password"
+                        type="password"
+                        minLength={6}
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                    </div>
+                    <div className="meta-row" style={{ marginBottom: '0' }}>
+                      <div className="field">
+                        <label htmlFor="reg-phone">Mobile Number</label>
+                        <input
+                          id="reg-phone"
+                          type="text"
+                          minLength={8}
+                          required
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="9876543210"
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="reg-dob">Date of Birth</label>
+                        <input
+                          id="reg-dob"
+                          type="date"
+                          required
+                          value={dob}
+                          onChange={(e) => setDob(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="reg-role">Portal Role</label>
+                      <select
+                        id="reg-role"
+                        value={role}
+                        onChange={(e) => setRole(e.target.value as UserRole)}
+                      >
+                        <option value="CANDIDATE">Candidate</option>
+                        <option value="ADMIN">Admin / Controller</option>
+                        <option value="SUBJECT_EXPERT">Subject Expert</option>
+                        <option value="REVIEWER">Human Reviewer</option>
+                        <option value="DEPARTMENT">Recruiting Department</option>
+                        <option value="HUB">Scanning Hub</option>
+                      </select>
+                    </div>
+                    {role === 'DEPARTMENT' && (
+                      <div className="field">
+                        <label htmlFor="reg-dept">Department ID</label>
+                        <input
+                          id="reg-dept"
+                          type="text"
+                          value={departmentId}
+                          onChange={(e) => setDepartmentId(e.target.value)}
+                          placeholder="DEPT-PWD"
+                        />
+                      </div>
+                    )}
+                    {role === 'HUB' && (
+                      <div className="field">
+                        <label htmlFor="reg-hub">Hub ID</label>
+                        <input
+                          id="reg-hub"
+                          type="text"
+                          value={hubId}
+                          onChange={(e) => setHubId(e.target.value)}
+                          placeholder="HUB-01"
+                        />
+                      </div>
+                    )}
+                    <button className="btn" type="submit" disabled={submitting} style={{ width: '100%' }}>
+                      {submitting ? 'Registering...' : 'Complete Registration'}
+                    </button>
+                  </form>
+                )}
+              </div>
             </div>
-          </div>
+          </>
         ) : view === 'profile' ? (
           <div className="card">
-            <h2 className="card-title">Account &amp; Session Details</h2>
+            <div className="profile-header">
+              <div className="profile-avatar">{getInitials(user.fullName)}</div>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.2rem', color: '#0f2942' }}>{user.fullName}</h2>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                  <span className="badge">{user.role}</span>
+                  <span className="badge badge-ok">Verified Account</span>
+                </div>
+              </div>
+            </div>
             <div className="meta-row">
               <div className="meta-item">
-                <div className="meta-label">Full Name</div>
-                <div className="meta-value">{user.fullName}</div>
-              </div>
-              <div className="meta-item">
-                <div className="meta-label">Email</div>
+                <div className="meta-label">Registered Email</div>
                 <div className="meta-value">{user.email}</div>
               </div>
               <div className="meta-item">
-                <div className="meta-label">Role</div>
-                <div className="meta-value">{user.role}</div>
+                <div className="meta-label">Mobile Number</div>
+                <div className="meta-value">{user.phone || 'Not provided'}</div>
               </div>
               <div className="meta-item">
-                <div className="meta-label">User ID</div>
-                <div className="meta-value">{user.id}</div>
+                <div className="meta-label">Date of Birth</div>
+                <div className="meta-value">{user.dob || 'Not provided'}</div>
+              </div>
+              <div className="meta-item">
+                <div className="meta-label">Portal Role</div>
+                <div className="meta-value">
+                  {user.role}
+                  {user.departmentId ? ` · ${user.departmentId}` : ''}
+                  {user.hubId ? ` · ${user.hubId}` : ''}
+                </div>
               </div>
             </div>
-            {lastTraceId && <div className="trace-note">traceId: {lastTraceId}</div>}
+            {user.role === 'ADMIN' && lastTraceId && (
+              <details style={{ marginTop: '16px', fontSize: '0.82rem', color: '#64748b' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Admin Session Diagnostics</summary>
+                <div className="trace-note" style={{ marginTop: '6px' }}>
+                  Account Ref: {user.id} · Last Request Trace: {lastTraceId}
+                </div>
+              </details>
+            )}
           </div>
         ) : user.role === 'ADMIN' && token ? (
           <AdminPortal token={token} />

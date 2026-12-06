@@ -211,13 +211,22 @@ export function AdminOpsTools({ token, exams }: { token: string; exams: Exam[] }
 
       <div className="card">
         <h2 className="card-title">Read-Model Merit Rebuild (Scenario 18)</h2>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <select value={rebuildExamId} onChange={(e) => setRebuildExamId(e.target.value)} style={{ flex: 1, padding: '7px 10px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <select
+            value={rebuildExamId}
+            onChange={(e) => setRebuildExamId(e.target.value)}
+            style={{ width: '100%', minWidth: 0, padding: '8px 10px' }}
+          >
             {exams.map((ex) => (
               <option key={ex.id} value={ex.id}>{ex.title}</option>
             ))}
           </select>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={() => void handleRebuildMerit()}>
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            style={{ alignSelf: 'flex-start' }}
+            onClick={() => void handleRebuildMerit()}
+          >
             Rebuild From Event History
           </button>
         </div>

@@ -1,0 +1,296 @@
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/parikshahub
+  JWT_SECRET: ${JWT_SECRET:-dev-compose-jwt-secret-change-in-production-64hexbytes}
+  BROKER_DRIVER: amqp
+  STORAGE_DRIVER: s3
+  RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+  REDIS_URL: redis://redis:6379
+  S3_ENDPOINT: http://minio:9000
+  S3_BUCKET: parikshahub
+  S3_ACCESS_KEY: minioadmin
+  S3_SECRET_KEY: minioadmin
+  S3_REGION: us-east-1
+  GATEWAY_PORT: 4000
+  APPLICATIONS_PORT: 4001
+  ALLOCATION_PORT: 4002
+  SCORING_PORT: 4003
+  NOTIFICATIONS_PORT: 4004
+  READ_MODEL_PORT: 4005
+  SIMULATORS_PORT: 4006
+  GATEWAY_URL: http://gateway:4000
+  APPLICATIONS_URL: http://applications:4001
+  ALLOCATION_URL: http://allocation:4002
+  SCORING_URL: http://scoring:4003
+  NOTIFICATIONS_URL: http://notifications:4004
+  READ_MODEL_URL: http://read-model:4005
+  SIMULATORS_URL: http://simulators:4006
+
+x-backend-depends: &backend-depends
+  postgres:
+    condition: service_healthy
+  rabbitmq:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  minio:
+    condition: service_started
+  migrator:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: parikshahub
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d parikshahub"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+
+  migrator:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "scripts/migrate-all.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  seed:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "scripts/seed.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    restart: "no"
+
+  simulators:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/simulators/src/index.ts"]
+    environment:
+      <<: *backend-env
+    ports:
+      - "4006:4006"
+    depends_on:
+      <<: *backend-depends
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4006/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  applications:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/applications/src/index.ts"]
+    environment:
+      <<: *backend-env
+    ports:
+      - "4001:4001"
+    depends_on:
+      <<: *backend-depends
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  admit-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/applications/src/worker.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      <<: *backend-depends
+
+  allocation:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/allocation/src/index.ts"]
+    environment:
+      <<: *backend-env
+    ports:
+      - "4002:4002"
+    depends_on:
+      <<: *backend-depends
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  allocation-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/allocation/src/worker.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      <<: *backend-depends
+
+  scoring:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/scoring/src/index.ts"]
+    environment:
+      <<: *backend-env
+    ports:
+      - "4003:4003"
+    depends_on:
+      <<: *backend-depends
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  scoring-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/scoring/src/worker.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      <<: *backend-depends
+
+  notifications:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/notifications/src/index.ts"]
+    environment:
+      <<: *backend-env
+    ports:
+      - "4004:4004"
+    depends_on:
+      <<: *backend-depends
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4004/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  notifications-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/notifications/src/worker.ts"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      <<: *backend-depends
+
+  read-model:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/read-model/src/index.ts"]
+    environment:
+      <<: *backend-env
+    ports:
+      - "4005:4005"
+    depends_on:
+      <<: *backend-depends
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4005/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["npx", "tsx", "services/gateway/src/index.ts"]
+    environment:
+      <<: *backend-env
+    ports:
+      - "4000:4000"
+    depends_on:
+      simulators:
+        condition: service_healthy
+      applications:
+        condition: service_healthy
+      allocation:
+        condition: service_healthy
+      scoring:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+      read-model:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - "5173:80"
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  miniodata:

@@ -28,7 +28,9 @@
     "test:integration": "tsx --test --test-concurrency=1 tests/integration/*.test.ts",
     "db:migrate": "tsx scripts/migrate-all.ts",
     "db:generate": "tsx scripts/generate-all.ts",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "scenario": "tsx tests/scenario-runner/run.ts",
+    "loadtest": "tsx tests/load/result-lookup.ts"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

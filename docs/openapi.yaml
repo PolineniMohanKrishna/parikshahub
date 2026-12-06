@@ -1,0 +1,336 @@
+openapi: 3.1.0
+info:
+  title: ParikshaHub Platform API
+  version: 1.0.0
+  description: >
+    Unified API Gateway specification for ParikshaHub across Auth, Exams, Applications,
+    Payments, Deterministic Seat Allocation, Admit Cards, Scanning & Scoring,
+    Notifications, CQRS Read Model, Virtual Time Clock, and Fault Simulators.
+servers:
+  - url: http://localhost:4000
+    description: Local API Gateway
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        traceId:
+          type: string
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      summary: Gateway & downstream health status
+      security: []
+      responses:
+        '200':
+          description: Service operational
+  /api/clock:
+    get:
+      summary: Read virtual system clock offset and effective timestamp
+      security: []
+      responses:
+        '200':
+          description: Current effective clock
+  /api/clock/advance:
+    post:
+      summary: Advance simulated system clock (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ms]
+              properties:
+                ms:
+                  type: integer
+                  description: Milliseconds to advance
+      responses:
+        '200':
+          description: Updated clock state
+  /api/clock/reset:
+    post:
+      summary: Reset virtual clock offset to zero (Admin)
+      responses:
+        '200':
+          description: Clock reset
+  /api/auth/register:
+    post:
+      summary: Register a portal user (Candidate, Admin, Hub, Reviewer, Subject Expert, Department)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, fullName, phone, dob]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                fullName: { type: string }
+                phone: { type: string }
+                dob: { type: string }
+                role: { type: string, enum: [CANDIDATE, ADMIN, HUB, REVIEWER, SUBJECT_EXPERT, DEPARTMENT] }
+      responses:
+        '201': { description: Registered + JWT returned }
+        '409': { description: Duplicate email }
+  /api/auth/login:
+    post:
+      summary: Authenticate with email and password
+      security: []
+      responses:
+        '200': { description: JWT returned }
+        '401': { description: Invalid credentials }
+  /api/auth/me:
+    get:
+      summary: Current authenticated user profile
+      responses:
+        '200': { description: User claims & profile }
+  /api/auth/logout:
+    post:
+      summary: Revoke current JWT token ID
+      responses:
+        '200': { description: Logged out }
+  /api/exams:
+    get:
+      summary: List published recruitment examinations
+      security: []
+      responses:
+        '200': { description: List of exams }
+    post:
+      summary: Create an examination (Admin)
+      responses:
+        '201': { description: Created exam }
+  /api/exams/districts:
+    get:
+      summary: List Saptagiri district codes and names
+      security: []
+      responses:
+        '200': { description: District directory }
+  /api/applications:
+    post:
+      summary: Submit an exam application with 3 distinct district preferences & photo
+      responses:
+        '201': { description: Created application }
+  /api/applications/mine:
+    get:
+      summary: List applications owned by current candidate
+      responses:
+        '200': { description: Candidate applications }
+  /api/applications/{id}:
+    get:
+      summary: Fetch single application (owner or Admin; 403 cross-candidate)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Application detail }
+        '403': { description: Cross-candidate privacy isolation enforced }
+  /api/applications/{id}/photo:
+    get:
+      summary: Download candidate photo binary
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Image binary }
+    patch:
+      summary: Replace candidate photo
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Photo updated }
+  /api/payments/initiate:
+    post:
+      summary: Initiate EXAM_FEE or OBJECTION_FEE order via payment gateway
+      responses:
+        '201': { description: Order initiated }
+  /api/payments/callback:
+    post:
+      summary: Idempotent payment gateway webhook callback
+      security: []
+      responses:
+        '200': { description: Callback processed idempotently }
+  /api/payments/{id}/reconcile:
+    post:
+      summary: Reconcile ambiguous payment status with gateway
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Reconciled status }
+  /api/admit-cards/mine:
+    get:
+      summary: List issued/invalidated admit cards for current candidate
+      responses:
+        '200': { description: Admit cards }
+  /api/admit-cards/{id}/pdf:
+    get:
+      summary: Download signed PDF admit card (cached in S3/ObjectStore)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: application/pdf }
+  /api/admit-cards/verify/{qrToken}:
+    get:
+      summary: Verify QR token authenticity and active allocation status
+      security: []
+      parameters:
+        - { name: qrToken, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Verification status }
+  /api/allocation/centres:
+    get:
+      summary: List centres and allocated seat counts
+      responses:
+        '200': { description: Centres }
+    post:
+      summary: Create test centre (Admin)
+      responses:
+        '201': { description: Centre created }
+  /api/allocation/centres/{centreId}/cancel:
+    post:
+      summary: Close a centre and reallocate ONLY displaced candidates (Scenario 3)
+      parameters:
+        - { name: centreId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Displaced candidates reallocated }
+  /api/allocation/shifts:
+    get:
+      summary: List shifts for an exam
+      responses:
+        '200': { description: Shifts }
+    post:
+      summary: Create exam shift (Admin)
+      responses:
+        '201': { description: Shift created }
+  /api/allocation/run:
+    post:
+      summary: Enqueue or synchronously run deterministic allocation (?sync=true)
+      parameters:
+        - { name: sync, in: query, required: false, schema: { type: boolean } }
+      responses:
+        '200': { description: Synchronous run summary }
+        '202': { description: Asynchronous run queued }
+  /api/scoring/batches/ingest:
+    post:
+      summary: Ingest chunked OMR sheet batch with idempotent deduplication
+      responses:
+        '202': { description: Accepted / deduplicated counts }
+  /api/scoring/attendance:
+    post:
+      summary: Submit centre attendance (PRESENT / ABSENT)
+      responses:
+        '200': { description: Attendance recorded }
+  /api/scoring/reviews:
+    get:
+      summary: List unreadable OMR sheets requiring manual review
+      responses:
+        '200': { description: Review queue }
+  /api/scoring/reviews/{sheetId}:
+    post:
+      summary: Submit reviewer verified responses for an unreadable sheet
+      parameters:
+        - { name: sheetId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Sheet resolved and queued for scoring }
+  /api/scoring/keys:
+    get:
+      summary: List published answer key versions
+      responses:
+        '200': { description: Key versions }
+    post:
+      summary: Publish PROVISIONAL or FINAL answer key across all shifts
+      responses:
+        '201': { description: Key published and rescore queued }
+  /api/scoring/run:
+    post:
+      summary: Trigger cross-shift score normalisation
+      responses:
+        '200': { description: Normalisation summary }
+  /api/scoring/objections:
+    get:
+      summary: List question objections (Admin / Subject Expert)
+      responses:
+        '200': { description: Objections }
+    post:
+      summary: File paid question objection (Candidate)
+      responses:
+        '201': { description: Objection created PENDING_PAYMENT or OPEN }
+  /api/scoring/objections/{objectionId}/resolve:
+    post:
+      summary: Uphold or reject question objection; triggers idempotent refund if upheld
+      parameters:
+        - { name: objectionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Objection resolved }
+  /api/scoring/results/publish:
+    post:
+      summary: Publish (or embargo for publishAt) exam merit list
+      responses:
+        '201': { description: Revision created }
+  /api/scoring/results/correct:
+    post:
+      summary: Publish corrective revision (e.g. normalisation fix)
+      responses:
+        '201': { description: Correction revision created }
+  /api/scoring/results/mine:
+    get:
+      summary: Query scoring service candidate result (respects embargo clock)
+      responses:
+        '200': { description: Result or embargo status }
+  /api/notifications/mine:
+    get:
+      summary: List multi-channel SMS and WhatsApp dispatches for current user
+      responses:
+        '200': { description: Dispatches }
+  /api/notifications/departments/{deptId}/deliveries:
+    get:
+      summary: Inspect webhook delivery attempts & status for a recruiting department
+      parameters:
+        - { name: deptId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Deliveries }
+  /api/read/results/mine:
+    get:
+      summary: Query independent CQRS Read Model for published candidate results (cached)
+      responses:
+        '200': { description: Read model result revisions }
+  /api/read/merit/{examId}:
+    get:
+      summary: Query cached exam merit list & deterministic SHA-256 checksum
+      parameters:
+        - { name: examId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Merit entries + checksum }
+  /api/read/merit/{examId}/rebuild:
+    post:
+      summary: Rebuild exam merit projection from immutable ReadEventLog history (Admin)
+      parameters:
+        - { name: examId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Rebuilt entries count + checksum }
+  /api/read/trace/{traceId}:
+    get:
+      summary: Distributed trace correlation across stored domain events (Admin)
+      parameters:
+        - { name: traceId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Correlated events for traceId }
+  /api/sim/faults:
+    get:
+      summary: Read simulator fault injection switches
+      security: []
+      responses:
+        '200': { description: Current fault config }
+    post:
+      summary: Configure simulated SMS rate limit/silent drop, WhatsApp delay, or Department 503 outage
+      responses:
+        '200': { description: Updated fault config }

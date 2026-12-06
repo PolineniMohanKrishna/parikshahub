@@ -61,10 +61,12 @@ function fileToBase64(file: File): Promise<string> {
 
 function ApplicationPhoto({ appId, token, version }: { appId: string; token: string; version: number }) {
   const [src, setSrc] = useState<string | null>(null);
+  const [broken, setBroken] = useState(false);
 
   useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
+    setBroken(false);
     fetch(`/api/applications/${appId}/photo?v=${version}`, {
       headers: { authorization: `Bearer ${token}` },
     })
@@ -84,10 +86,27 @@ function ApplicationPhoto({ appId, token, version }: { appId: string; token: str
     };
   }, [appId, token, version]);
 
-  if (!src) {
-    return <div className="photo-thumb" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.7rem', color: '#64748b' }}>No preview</div>;
+  if (!src || broken) {
+    return (
+      <div
+        className="photo-thumb"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '0.72rem',
+          fontWeight: 600,
+          color: '#64748b',
+          gap: '4px',
+        }}
+      >
+        <span style={{ fontSize: '1.2rem' }}>ID</span>
+        <span>Photo v{version}</span>
+      </div>
+    );
   }
-  return <img className="photo-thumb" src={src} alt="Candidate photograph" />;
+  return <img className="photo-thumb" src={src} alt="Candidate photograph" onError={() => setBroken(true)} />;
 }
 
 export function CandidatePortal({ user, token }: { user: AuthUser; token: string }) {
