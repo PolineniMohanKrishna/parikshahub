@@ -2,7 +2,7 @@
 
 ## 1. Deployment Topology
 
-- **Container Stack (`docker-compose.yml`)**: Single-command stack orchestrating PostgreSQL 17 (7 isolated schemas), RabbitMQ 3.13, Redis 7, MinIO S3-compatible object store, schema migrator/seed jobs, 6 HTTP services, 4 scalable worker processes, API Gateway (`:4000`), and Nginx-served React SPA (`:5173`).
+- **Local Container Stack (`docker-compose.yml`)**: Single-command stack orchestrating PostgreSQL 17 (`7` isolated schemas: `applications`, `allocation`, `scoring`, `notifications`, `read_model`, plus shared `infra` and `broker`), RabbitMQ 3.13, Redis 7, MinIO S3-compatible object store, schema migrator/seed jobs, 6 HTTP services, 4 scalable worker processes, API Gateway (`:4000`), and Nginx-served React SPA (`:5173`). *(Run locally via `docker compose up --build` or `npm run dev` — no public URL deployed per submission update.)*
 - **Cloud Deployment Modes**:
   - **Low-Cost Single-DB Mode (`BROKER_DRIVER=pg`)**: Managed PostgreSQL 17 (Neon/Supabase/Render), Cloudflare R2/S3, Upstash Redis, `Dockerfile.backend` + `Dockerfile.web`.
   - **Enterprise Cluster Mode (`BROKER_DRIVER=amqp`)**: Managed RabbitMQ + Redis + S3 + horizontal stateless `gateway` and `read-model` pods behind TLS/ALB.

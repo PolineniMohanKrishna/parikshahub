@@ -40,6 +40,23 @@ paths:
       responses:
         '200':
           description: Current effective clock
+  /api/clock/set:
+    post:
+      summary: Freeze and set simulated system clock timestamp (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isoTime]
+              properties:
+                isoTime:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Clock frozen at target timestamp
   /api/clock/advance:
     post:
       summary: Advance simulated system clock (Admin)
@@ -166,6 +183,21 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: Reconciled status }
+  /api/payments/{id}:
+    get:
+      summary: Fetch single payment status (owner or Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Payment record }
+        '403': { description: Cross-candidate access denied }
+  /api/payments/{id}/refund:
+    post:
+      summary: Trigger idempotent payment refund (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Idempotent refund processed }
   /api/admit-cards/mine:
     get:
       summary: List issued/invalidated admit cards for current candidate
@@ -205,12 +237,30 @@ paths:
   /api/allocation/shifts:
     get:
       summary: List shifts for an exam
+      security: []
       responses:
         '200': { description: Shifts }
     post:
       summary: Create exam shift (Admin)
       responses:
         '201': { description: Shift created }
+  /api/allocation/candidates:
+    post:
+      summary: Ingest/register candidate allocation eligibility record (Admin)
+      responses:
+        '201': { description: Candidate record upserted }
+  /api/allocation/exams/{examId}:
+    get:
+      summary: List allocated candidate seat assignments for an exam (Admin)
+      parameters:
+        - { name: examId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Exam seat assignments }
+  /api/allocation/mine:
+    get:
+      summary: List seat allocations for current candidate
+      responses:
+        '200': { description: Candidate allocations }
   /api/allocation/run:
     post:
       summary: Enqueue or synchronously run deterministic allocation (?sync=true)
@@ -229,6 +279,21 @@ paths:
       summary: Submit centre attendance (PRESENT / ABSENT)
       responses:
         '200': { description: Attendance recorded }
+  /api/scoring/sheets:
+    get:
+      summary: List ingested OMR scan sheets (Admin / Hub)
+      responses:
+        '200': { description: OMR sheet status list }
+  /api/scoring/roster:
+    get:
+      summary: List candidate roster synced to scoring service (Admin / Hub)
+      responses:
+        '200': { description: Scoring roster }
+  /api/scoring/alerts:
+    get:
+      summary: List corrupt/anomaly scoring alerts (Admin / Hub)
+      responses:
+        '200': { description: Scoring alerts }
   /api/scoring/reviews:
     get:
       summary: List unreadable OMR sheets requiring manual review
@@ -264,6 +329,11 @@ paths:
       summary: File paid question objection (Candidate)
       responses:
         '201': { description: Objection created PENDING_PAYMENT or OPEN }
+  /api/scoring/objections/mine:
+    get:
+      summary: List objections filed by current candidate
+      responses:
+        '200': { description: Candidate objections }
   /api/scoring/objections/{objectionId}/resolve:
     post:
       summary: Uphold or reject question objection; triggers idempotent refund if upheld
@@ -286,18 +356,36 @@ paths:
       summary: Query scoring service candidate result (respects embargo clock)
       responses:
         '200': { description: Result or embargo status }
+  /api/scoring/results/revisions/{examId}:
+    get:
+      summary: List published/corrected result revisions for an exam (Admin / Department)
+      parameters:
+        - { name: examId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Exam result revisions with reasons }
   /api/notifications/mine:
     get:
       summary: List multi-channel SMS and WhatsApp dispatches for current user
       responses:
         '200': { description: Dispatches }
+  /api/notifications/departments:
+    post:
+      summary: Register recruiting department webhook target & HMAC secret (Admin)
+      responses:
+        '201': { description: Department registered }
   /api/notifications/departments/{deptId}/deliveries:
     get:
-      summary: Inspect webhook delivery attempts & status for a recruiting department
+      summary: Inspect webhook delivery attempts & status for a recruiting department (Admin / Department)
       parameters:
         - { name: deptId, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: Deliveries }
+  /api/notifications/whatsapp/receipt:
+    post:
+      summary: Asynchronous WhatsApp provider delivery receipt webhook
+      security: []
+      responses:
+        '200': { description: Delivery receipt processed idempotently }
   /api/read/results/mine:
     get:
       summary: Query independent CQRS Read Model for published candidate results (cached)
@@ -317,6 +405,14 @@ paths:
         - { name: examId, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: Rebuilt entries count + checksum }
+  /api/read/qr/{qrToken}:
+    get:
+      summary: Publicly verify QR token authenticity via independent Read Model (non-PII status)
+      security: []
+      parameters:
+        - { name: qrToken, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Active or invalidated QR verification status }
   /api/read/trace/{traceId}:
     get:
       summary: Distributed trace correlation across stored domain events (Admin)
@@ -332,5 +428,30 @@ paths:
         '200': { description: Current fault config }
     post:
       summary: Configure simulated SMS rate limit/silent drop, WhatsApp delay, or Department 503 outage
+      security: []
       responses:
         '200': { description: Updated fault config }
+  /api/sim/faults/reset:
+    post:
+      summary: Reset all simulator fault injection switches to default healthy state
+      security: []
+      responses:
+        '200': { description: Reset fault config }
+  /api/sim/departments/{deptId}/webhook:
+    post:
+      summary: Simulated recruiting department receiver verifying x-parikshahub-timestamp & x-parikshahub-signature HMAC
+      security: []
+      parameters:
+        - { name: deptId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Signed payload verified and stored }
+        '401': { description: Invalid HMAC signature }
+        '503': { description: Simulated department outage }
+  /api/sim/departments/{deptId}/deliveries:
+    get:
+      summary: List verified payloads received by simulated department webhook
+      security: []
+      parameters:
+        - { name: deptId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Received webhook payloads }

@@ -6,8 +6,14 @@ From the commission brief, system constraints were formalized into concrete engi
 - **Intake & Fee Safety (Invariant 1, 10)**: Enforce 3 distinct Saptagiri district preferences (`D01`–`D30`), strict cross-candidate PII/photo isolation (`403` on cross-access), ₹500 fee with waiver option, gateway timeout/duplicate callback tolerance, and once-only `refund:OBJECTION_FEE:<id>` ledgering.
 - **Deterministic & Accessible Seat Allocation (Invariant 2, 3)**: Sort deterministically by `(district preference -> ground-floor need -> shift -> application timestamp)` across 3 shifts / 450 centres; zero seat overfill; local reallocation on centre closure without disturbing unaffected seats.
 - **Admit Cards & Fraud Verification (Invariant 8)**: Background PDF + signed QR generation (`priority` vs `bulk` lanes), immediate old QR/card invalidation on reallocation or photo replacement.
-- **Scoring Integrity & Embargo (Invariant 4, 5, 6, 7)**: Deduplicate chunked OMR uploads (`batchItemHash`), route unreadable scans to manual review, isolate corrupt scans to DLQ without stalling batches, reject absent candidates, score 150 questions (`+1`, `-0.25`, `0`, multi-correct, dropped `+1`), apply exact cross-shift std-dev normalisation (2 d.p.) + `(wrongCount ASC, dob ASC)` tie-break, and lock visibility behind `publishAt <= clockNow()`.
+- **Scoring Integrity & Embargo (Invariant 4, 5, 6, 7)**: Deduplicate chunked OMR uploads (`batchItemHash`), route unreadable scans to manual review, isolate corrupt scans to DLQ without stalling batches, reject absent candidates, score 150 questions (`+1`, `-0.25`, `0`, multi-correct, dropped `+1`), apply exact cross-shift std-dev normalisation (2 d.p.) + `(wrongCount ASC, dob ASC, applicationId ASC)` tie-break, and lock visibility behind `publishAt <= clockNow()`.
 - **Notifications & Independent Read Model (Invariant 9)**: Rate-limited SMS dispatch (`100/s`), delayed receipt check + single WhatsApp fallback on silent vendor drops, HMAC-SHA256 webhooks to departments resilient across 24h outages, v1/v2 event coexistence, and CQRS `read_model` availability & rebuildability from immutable `ReadEventLog`.
+
+### Stakeholder Conflicts & Open Questions Resolved
+- **Bulk Scoring Throughput vs. Publish Accuracy** *(Scanning Agency vs. Board Chairman)*: Unreadable sheets (`NEEDS_REVIEW`) do not stall scanning/normalisation of readable sheets, **but** `POST /api/scoring/results/publish` blocks (`409 Conflict`) while `NEEDS_REVIEW > 0` unless an explicit audited `allowPendingReviewOverride: true` flag is supplied.
+- **Gateway Callback vs. Status Query Disagreement** *(Finance vs. Gateway Facts)*: Neither endpoint is blindly trusted alone; `POST /api/payments/:id/reconcile` queries the gateway order status API, validates against our locked `Payment` row, and allows late `PAID` callbacks to settle `FAILED` orders once-only.
+- **SMS Rate Limit & Silent Drops vs. WhatsApp Cost & Delayed Receipts** *(IT Cell)*: Primary dispatch uses cheaper SMS behind rate-limited `q.notify.sms` (`100/s`), then schedules a delayed check on `q.notify.verify` that promotes only silently dropped recipients once to `q.notify.whatsapp` (`@@unique([recipientId, eventType, referenceKey, channel])`).
+- **Public QR Verification vs. Cross-Candidate Privacy** *(Exam Controller / Helpdesk vs. Invariant 10)*: Public `GET /api/admit-cards/verify/:qrToken` and `/api/read/qr/:qrToken` return seat/hall validity (`ISSUED` vs `INVALIDATED`) without exposing full PII/photos; photo/application endpoints enforce `403 Forbidden` cross-candidate isolation.
 
 ---
 
@@ -43,7 +49,7 @@ flowchart LR
 
 ---
 
-## 2. Core Engineering Flows & State Machines
+## 3. Core Engineering Flows & State Machines
 
 ### Payment Settlement & Idempotent Refunds (Invariant 1)
 ```mermaid
@@ -79,16 +85,16 @@ sequenceDiagram
 
 ---
 
-## 3. Architecture Decision Records & Resolved Tensions
+## 4. Architecture Decision Records & Resolved Tensions
 
 - **ADR-1 — Scoring Throughput vs. Publish Correctness**: Bulk OMR uploads ingest asynchronously (`202 Accepted`) and isolate `CORRUPT` sheets to DLQ immediately, while `POST /api/scoring/results/publish` blocks (`409 Conflict`) while `NEEDS_REVIEW > 0` unless an explicit audited `allowPendingReviewOverride: true` flag is passed.
-- **ADR-2 — Localized Centre Closure Reallocation**: `cancelCentreAndReallocate` freezes healthy `existingSeats`, deactivates only the cancelled hall, and emits `ADMIT_CARD_INVALIDATED` + priority `CANDIDATE_REALLOCATED` exclusively for displaced candidates (Scenario 3).
+- **ADR-2 — Localized Centre Closure Reallocation**: `cancelCentreAndReallocate` freezes healthy `existingSeats`, deactivates only the cancelled hall, and emits `allocation.centre_cancelled` + `admit_card.invalidated` + priority `allocation.candidate_reallocated` exclusively for displaced candidates (Scenario 3).
 - **ADR-3 — Multi-Channel Fallback Deduplication**: `NotificationDispatch` enforces `@@unique([recipientId, eventType, referenceKey, channel])`; `q.notify.verify` promotes silently dropped SMS once to `q.notify.whatsapp` (Invariant 9, Scenario 13).
 - **ADR-4 — Transactional Outbox + Dual-Driver Broker**: Every state transition and `OutboxEvent` commit atomically in PostgreSQL; the broker abstraction swaps transparently between RabbitMQ (`BROKER_DRIVER=amqp` for Docker/cloud) and PostgreSQL `SKIP LOCKED` (`BROKER_DRIVER=pg` for offline CI/dev).
 
 ---
 
-## 4. Known Limitations & Scenario Verification Matrix
+## 5. Known Limitations & Scenario Verification Matrix
 
 - **Container Runtime vs. Host Verification**: `docker-compose.yml` wires RabbitMQ, MinIO, and Redis (`amqp`/`s3`/`redis`), whereas automated verification on this authoring host exercised the PostgreSQL/local/in-memory driver stack cleanly.
 - **Scale & Token State**: Allocation determinism and overfill invariants (`Inv 2, 3`) ran up to `9,000` candidates in-process and Result Read API load testing ran up to `400` concurrent workers (`1,013 RPS` peak, `0` errors) rather than a 9-lakh live cluster; in-memory JWT `jti` revocation moves trivially to Redis `SET` for multi-pod auth deployments.
@@ -120,7 +126,7 @@ sequenceDiagram
 
 ---
 
-## 5. AI Tooling & Verification Log
+## 6. AI Tooling & Verification Log
 
 AI coding assistants were used to accelerate boilerplate and scaffolding, while every correctness invariant, concurrency path, and boundary contract was explicitly verified (and corrected where needed) through automated tests and live failure runs:
 

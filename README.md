@@ -106,7 +106,7 @@ Seeded by `scripts/seed.ts` (all use password `Password123!`):
 | `DEPARTMENT` | `dept.pwd@pariksha.gov` | Department result inbox, HMAC webhook verification & simulated 503 outage toggle |
 
 - **Live Deployment URL**: Not deployed (run locally via `docker compose up --build` or `npm run dev` per submission update)
-- **Walkthrough Video (<=3 mins)**: `<add-video-link-after-recording>` (Loom or Google Drive with view access)
+- **Walkthrough Video (<=3 mins)**: https://www.loom.com/share/b3d15a07592f42428b1ac9890b7e2030
 
 ---
 
