@@ -14,6 +14,7 @@ const SERVICE_NAME = 'read-model-service';
 export class ReadModelService {
   private readonly db = getReadModelDb();
 
+  /** Persists every incoming domain event in `ReadEventLog` and updates read projections + cache. */
   async projectEvent(event: DomainEvent): Promise<void> {
     const cache = getCacheClient();
 
@@ -207,6 +208,7 @@ export class ReadModelService {
     return out;
   }
 
+  /** Serves cached exam merit list & checksum strictly after `publishAt <= clockNow()` (Invariant 6). */
   async getMeritListFromReadModel(examId: string, limit = 100) {
     const effectiveNow = await clockNow();
     const cache = getCacheClient();
@@ -243,6 +245,7 @@ export class ReadModelService {
     return payload;
   }
 
+  /** Verifies QR token against cached/projected admit card state without exposing candidate PII. */
   async verifyQrFromReadModel(qrToken: string) {
     const cache = getCacheClient();
     const cached = await cache.get(`qr:${qrToken}`);
@@ -317,6 +320,7 @@ export class ReadModelService {
     };
   }
 
+  /** Returns chronological domain events matching a distributed request `traceId`. */
   async lookupTrace(traceId: string) {
     const events = await this.db.readEventLog.findMany({
       where: { traceId },
@@ -330,6 +334,7 @@ export class ReadModelService {
   }
 }
 
+/** Canonical SHA-256 fingerprint proving rebuilt merit lists match original publications byte-for-byte. */
 export function computeMeritChecksum(
   entries: Array<{ revision: number; rank: number; applicationId: string; normalisedMarks: number }>
 ): string {

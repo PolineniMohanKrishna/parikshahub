@@ -48,6 +48,11 @@ export interface AllocationPlanResult {
   checksum: string;
 }
 
+/**
+ * Deterministically assigns centres, shifts, and seats without overfill (Invariants 2 & 3).
+ * Preserves any caller-supplied `existingSeats`, places ground-floor accessibility needs first,
+ * rotates across shifts evenly, and emits a SHA-256 fingerprint for reproducibility checks.
+ */
 export function computeDeterministicAllocations(params: {
   candidates: EngineCandidate[];
   centres: EngineCentre[];

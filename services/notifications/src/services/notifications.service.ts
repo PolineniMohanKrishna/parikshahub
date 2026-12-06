@@ -162,6 +162,7 @@ export class NotificationsService {
     }
   }
 
+  /** Sends SMS to vendor; throws on HTTP 429 for backoff retry and schedules delayed receipt check. */
   async processSmsJob(
     job: { dispatchId: string; recipientId: string; referenceKey: string; verifyDelayMs?: number },
     traceId: string
@@ -268,6 +269,7 @@ export class NotificationsService {
     });
   }
 
+  /** Sends fallback WhatsApp message once after a silent SMS drop; delivery updates arrive async. */
   async processWhatsAppJob(job: { dispatchId: string }, traceId: string) {
     const row = await this.db.notificationDispatch.findUnique({ where: { id: job.dispatchId } });
     if (!row || row.status === 'DELIVERED' || row.status === 'ACCEPTED') return;

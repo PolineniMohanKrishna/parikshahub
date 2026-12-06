@@ -44,33 +44,30 @@ Handled symmetrically by `normalizeResultDomainEvent(event)` in `packages/shared
 | `q.notify.sms` | `notifications-worker` | `prefetch: 10`, rate-limit backoff | Retries HTTP `429` cleanly (`maxAttempts: 12`), schedules async verify on `q.notify.verify` |
 | `q.notify.verify` | `notifications-worker` | Delayed receipt verification | Detects silent vendor drops -> promotes idempotently to `q.notify.whatsapp` (Scenario 13) |
 | `q.notify.whatsapp` | `notifications-worker` | High-priority fallback | Async delivery receipts via `/notifications/whatsapp/receipt` |
-| `q.notify.dept` | `notifications-worker` | `maxAttempts: 25` | Signs payload with `X-Pariksha-Signature: sha256=<hmac>`; survives 24h `503` dept outages without loss (Scenario 14) |
+| `q.notify.dept` | `notifications-worker` | `maxAttempts: 25` | Signs payload with `x-parikshahub-signature` HMAC hex; survives 24h `503` dept outages without loss (Scenario 14) |
 
 ---
 
 ## 3. How Recruiting Departments Verify Webhooks (Scenario 14)
 
-Every department delivery from `notifications-worker` includes:
-- `X-Pariksha-Event`: event type (`result.published` or `result.corrected`)
-- `X-Pariksha-Timestamp`: ISO-8601 send timestamp (reject requests older than tolerance window against replay)
-- `X-Pariksha-Signature`: `sha256=<hex>` computed using HMAC-SHA256 over `${timestamp}.${JSON.stringify(payload)}` with the department's shared `hmacSecret`
+Every department delivery from `notifications-worker` sends JSON `{ eventId, eventType, examId, revision, ... }` with:
+- `x-parikshahub-timestamp`: Unix epoch seconds string (`Math.floor(effectiveNow.getTime() / 1000)`) used for replay checks
+- `x-parikshahub-signature`: Lowercase hex HMAC-SHA256 digest of `${timestamp}.${rawBody}` using the department's shared `hmacSecret`
 
 ### Example Partner Verification (Node.js / TypeScript)
 ```ts
 import crypto from 'crypto';
 
 export function verifyParikshaWebhook(
-  payload: unknown,
+  rawBody: string,
   timestampHeader: string,
   signatureHeader: string,
   secret: string
 ): boolean {
-  const expected =
-    'sha256=' +
-    crypto
-      .createHmac('sha256', secret)
-      .update(`${timestampHeader}.${JSON.stringify(payload)}`)
-      .digest('hex');
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${timestampHeader}.${rawBody}`)
+    .digest('hex');
 
   const a = Buffer.from(expected);
   const b = Buffer.from(signatureHeader);

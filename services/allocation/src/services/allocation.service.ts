@@ -113,6 +113,7 @@ export class AllocationService {
     return run;
   }
 
+  /** Runs full exam allocation inside a single DB transaction and writes outbox events for admit cards. */
   async executeAllocationRun(
     examId: string,
     resetExisting: boolean,
@@ -251,7 +252,7 @@ export class AllocationService {
     return plan;
   }
 
-  // Scenario 3: Cancel a single centre and reallocate ONLY displaced candidates without disturbing anyone else
+  /** Scenario 3: Deactivates one centre and moves only its displaced candidates to spare capacity. */
   async cancelCentreAndReallocate(centreId: string, traceId: string) {
     const centre = await this.db.centre.findUnique({ where: { id: centreId } });
     if (!centre) {

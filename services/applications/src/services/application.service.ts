@@ -18,6 +18,7 @@ const SERVICE_NAME = 'applications-service';
 export class ApplicationService {
   private readonly db = getApplicationsDb();
 
+  /** Creates one application per (userId, examId), saves photo to ObjectStore, and emits outbox on waiver. */
   async create(userId: string, dto: CreateApplicationDto, traceId: string) {
     const exam = await this.db.exam.findUnique({ where: { id: dto.examId } });
     if (!exam) {
@@ -111,6 +112,7 @@ export class ApplicationService {
     });
   }
 
+  /** Enforces Invariant 10 cross-candidate PII isolation (only owner or ADMIN allowed). */
   async getById(id: string, requesterId: string, requesterRole: string) {
     const application = await this.db.application.findUnique({
       where: { id },
@@ -130,6 +132,7 @@ export class ApplicationService {
     return application;
   }
 
+  /** Enforces Invariant 10 isolation before streaming candidate photo bytes from ObjectStore. */
   async getPhoto(id: string, requesterId: string, requesterRole: string): Promise<Buffer> {
     const application = await this.db.application.findUnique({ where: { id } });
     if (!application) {
@@ -145,7 +148,7 @@ export class ApplicationService {
     return buf;
   }
 
-  // Scenario 5: photo update invalidates active admit card & enqueues high-priority regeneration
+  /** Scenario 5: Replaces photo, invalidates older admit cards, and enqueues high-priority card regeneration. */
   async updatePhoto(
     id: string,
     requesterId: string,

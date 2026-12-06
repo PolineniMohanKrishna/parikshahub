@@ -14,6 +14,7 @@ const SERVICE_NAME = 'applications-service';
 export class PaymentService {
   private readonly db = getApplicationsDb();
 
+  /** Creates or returns an idempotent payment order keyed by `${purpose}:${referenceId}` (Invariant 1). */
   async initiate(userId: string, role: string, dto: InitiatePaymentDto, traceId: string) {
     const idempotencyKey = `${dto.purpose}:${dto.referenceId}`;
     let amount = dto.amount ?? 100;
@@ -90,6 +91,7 @@ export class PaymentService {
     return { alreadyPaid: false, payment, created: true };
   }
 
+  /** Processes payment gateway callbacks idempotently across duplicates or timeouts. */
   async handleCallback(dto: PaymentCallbackDto, traceId: string) {
     const result = await this.finalizePaymentConfirmation(
       dto.gatewayOrderId,
@@ -109,6 +111,7 @@ export class PaymentService {
     return result;
   }
 
+  /** Polls authoritative gateway order state when webhook callback and local record disagree. */
   async reconcile(paymentId: string, requesterId: string, requesterRole: string, traceId: string) {
     const payment = await this.db.payment.findUnique({ where: { id: paymentId } });
     if (!payment) {
@@ -165,6 +168,7 @@ export class PaymentService {
     return payment;
   }
 
+  /** Executes a row-locked once-only refund (e.g., upheld objection ₹100 refund; Invariant 1). */
   async processIdempotentRefund(paymentOrRefId: string, traceId: string) {
     const result = await this.db.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
@@ -202,6 +206,7 @@ export class PaymentService {
     return result;
   }
 
+  /** Transitions payment row under `FOR UPDATE` lock and writes confirmation outbox event atomically. */
   private async finalizePaymentConfirmation(
     gatewayOrderId: string,
     gatewayPaymentId: string,
